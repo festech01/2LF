@@ -17,17 +17,34 @@ function periodFor(key,today=farmDay()){
 }
 let period={key:'all',from:'',to:''};
 function matchesDate(day){return (!period.from||day>=period.from)&&(!period.to||day<=period.to)}
-function dateLabel(){return period.key==='all'?'All dates':period.from===period.to?showDate(period.from):showDate(period.from)+' – '+showDate(period.to)}
+function dateLabel(){
+ if(!period.from&&!period.to)return 'All dates';
+ if(!period.to)return 'From '+showDate(period.from);
+ if(!period.from)return 'Through '+showDate(period.to);
+ return period.from===period.to?showDate(period.from):showDate(period.from)+' – '+showDate(period.to);
+}
 function dateControls(label='Farm date'){
- return '<section class="datebox" aria-label="'+label+' filter"><div><strong>'+label+'</strong><small>'+dateLabel()+'</small></div><label>Period<select id="datePreset">'+Object.entries(presets).map(([key,name])=>'<option value="'+key+'" '+(key===period.key?'selected':'')+'>'+name+'</option>').join('')+'</select></label><form id="customDates" '+(period.key==='custom'?'':'hidden')+'><label>From<input type="date" name="from" required value="'+(period.from||farmDay())+'"></label><label>Through<input type="date" name="to" required value="'+(period.to||farmDay())+'"></label><button class="btn">Apply dates</button></form></section>';
+ return '<section class="datebox" aria-label="'+label+' filter"><div><strong>'+label+'</strong><small>'+dateLabel()+'</small></div><label>Period<select id="datePreset">'+Object.entries(presets).map(([key,name])=>'<option value="'+key+'" '+(key===period.key?'selected':'')+'>'+name+'</option>').join('')+'</select></label><form id="customDates"><label>Start date<input type="date" name="from" value="'+period.from+'"></label><label>End date<input type="date" name="to" value="'+period.to+'"></label></form><button type="button" class="btn" id="exportPeriod">Export to Excel ↓</button></section>';
 }
 function bindDates(){
  const picker=document.querySelector('#datePreset');if(!picker)return;
- const form=document.querySelector('#customDates');
- picker.onchange=()=>{if(picker.value==='custom'){form.hidden=false;form.elements.from.focus();return}
- const [from,to]=periodFor(picker.value);period={key:picker.value,from,to};render()};
- form.onsubmit=e=>{e.preventDefault();const {from,to}=form.elements;to.setCustomValidity(from.value>to.value?'Choose an end date on or after the start date.':'');if(!form.reportValidity())return;period={key:'custom',from:from.value,to:to.value};render()};
- form.oninput=()=>form.elements.to.setCustomValidity('');
+ const form=document.querySelector('#customDates'), download=document.querySelector('#exportPeriod');
+ const {from,to}=form.elements;
+ function valid(){
+   to.setCustomValidity(from.value&&to.value&&from.value>to.value?'End date must be on or after the start date.':'');
+   return form.reportValidity();
+ }
+ function apply(){
+   if(!valid())return;
+   period={key:from.value||to.value?'custom':'all',from:from.value,to:to.value};render();
+ }
+ from.onchange=apply;to.onchange=apply;
+ form.onsubmit=e=>{e.preventDefault();apply()};
+ picker.onchange=()=>{
+   if(picker.value==='custom'){from.focus();return}
+   const [from,to]=periodFor(picker.value);period={key:picker.value,from,to};render();
+ };
+ download.onclick=()=>{if(valid())downloadWorkbook()};
 }
 function monthlyGrowth(all){
  const month=farmDay().slice(0,7)+'-01',previousEnd=shiftDate(month,-1),previousStart=previousEnd.slice(0,7)+'-01';
