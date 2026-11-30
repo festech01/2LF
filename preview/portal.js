@@ -4,9 +4,25 @@ let account;
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos'}).format(new Date());
 async function api(action,data){
  const r=await fetch('/api/farm?action='+action,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
- const result=await r.json();if(!r.ok){if(r.status===401&&account)login();throw Error(result.error||'Request failed.')}return result;
+ const contentType=r.headers.get('content-type')||'';
+ const result=contentType.includes('application/json')?await r.json():{error:'Farm service is temporarily unavailable. Please try again.'};
+ if(!r.ok){if(r.status===401&&account)login();throw Error(result.error||'Request failed.')}return result;
 }
-function submit(form,fn){form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button[type=submit],button:not([type])');if(button.disabled)return;button.disabled=true;msg.textContent='';try{await fn(Object.fromEntries(new FormData(form)))}catch(e){msg.textContent=e.message}finally{button.disabled=false}}}
+function submit(form,fn){
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const button=form.querySelector('button[type=submit],button:not([type])');
+  if(!button||button.disabled)return;
+  const originalLabel=button.textContent;
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  button.textContent=originalLabel==='Send sign-in link'?'Sending sign-in link…':'Saving, please wait…';
+  msg.textContent='';
+  try{await fn(Object.fromEntries(new FormData(form)))}
+  catch(e){msg.textContent=e.message}
+  finally{button.disabled=false;button.removeAttribute('aria-busy');button.textContent=originalLabel}
+ };
+}
 function login(){
  account=null;exit.hidden=true;history.replaceState(null,'',location.pathname);view.innerHTML='<form class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Use the email address registered with the farm to receive a private sign-in link.</p><label>Email address<input type="email" name="email" autocomplete="email" required></label><button>Send sign-in link</button></form>';
  submit(view.querySelector('form'),async d=>{await api('signin',d);msg.textContent='Check your inbox for your sign-in link.'});

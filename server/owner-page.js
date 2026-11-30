@@ -24,6 +24,21 @@ module.exports=async function openOffice(){
    const form=content.querySelector('form');submit(form,async d=>{await api('worker',{...d,id:m?.id,active:!!d.active,units:new FormData(form).getAll('assigned')});member=null;await load();msg.textContent=m?'Worker updated.':'Worker invited.'});content.querySelectorAll('[data-member]').forEach(b=>b.onclick=()=>{member=data.team.find(s=>s.id===b.dataset.member);render()});
   }else{content.innerHTML='<h2>Correction history</h2>'+data.audit.map(c=>'<details class="entry"><summary>'+safe(c.changed_at)+' · '+safe(c.reason)+'</summary><p>'+safe(person(c.changed_by))+'</p><pre>'+safe(JSON.stringify({before:c.before_row,after:c.after_row},null,2))+'</pre></details>').join('')+(!data.audit.length?'<p>No corrections recorded.</p>':'')}
  }
- function correct(c){const r=editing;c.innerHTML='<h2>Correct record</h2><form><label>Item<input name="item" required value="'+safe(r.item)+'"></label>'+[['quantity','Quantity',r.quantity],['unit_price_ngn','Price per unit (₦)',r.unit_price_ngn],['amount_ngn','Total (₦)',r.amount_ngn]].filter(x=>x[2]!=null).map(([k,label,v])=>'<label>'+label+'<input type="number" name="'+k+'" step="any" value="'+safe(v)+'" required></label>').join('')+'<label>Details<textarea name="note">'+safe(r.note)+'</textarea></label><label>Reason<textarea name="reason" required></textarea></label><button>Save correction</button></form>';submit(c.querySelector('form'),async d=>{await api('correct',{...d,id:r.id,revision:r.revision});editing=null;await load();msg.textContent='Correction saved.'})}
+ function correct(c){const r=editing;c.innerHTML='<h2>Correct record</h2><form><label>Item<input name="item" required value="'+safe(r.item)+'"></label>'+[['quantity','Quantity',r.quantity],['unit_price_ngn','Price per unit (₦)',r.unit_price_ngn],['amount_ngn','Total (₦)',r.amount_ngn]].filter(x=>x[2]!=null).map(([k,label,v])=>'<label>'+label+'<input type="number" name="'+k+'" step="any" value="'+safe(v)+'" required></label>').join('')+'<label>Details<textarea name="note">'+safe(r.note)+'</textarea></label><label>Reason<textarea name="reason" required></textarea></label><button>Save correction</button></form>';const form=c.querySelector('form');
+ const quantity=form.elements.namedItem('quantity');
+ const unitPrice=form.elements.namedItem('unit_price_ngn');
+ const total=form.elements.namedItem('amount_ngn');
+ if(quantity&&unitPrice&&total){
+  total.readOnly=true;
+  total.title='Calculated from quantity and unit price';
+  const recalculate=()=>{
+   if(quantity.value===''||unitPrice.value===''){total.value='';return}
+   const cents=Math.round(Number(quantity.value)*Number(unitPrice.value)*100);
+   total.value=Number.isSafeInteger(cents)&&cents>0?(cents/100).toFixed(2):'';
+  };
+  quantity.addEventListener('input',recalculate);
+  unitPrice.addEventListener('input',recalculate);
+ }
+ submit(form,async d=>{await api('correct',{...d,id:r.id,revision:r.revision});editing=null;await load();msg.textContent='Correction saved.'})}
  await load();
 };
