@@ -46,7 +46,8 @@ Deno.serve(async req=>{
     method:"PUT",headers:adminHeaders,body:JSON.stringify({password:code})
    });
    if(!changed.ok)return authError(503,"Could not regenerate the worker's access code.");
-   return respond(200,{id,code});
+   const updated=await changed.json();
+   return respond(200,{id,code,email:typeof updated?.email==="string"?updated.email:""});
   }
   const email=typeof data?.email==="string"?data.email.trim().toLowerCase():"";
   if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))return authError(400,"Enter a valid worker email address.");
