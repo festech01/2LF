@@ -20,7 +20,7 @@ function submit(form,fn){
 }
 function login(){
  account=null;exit.hidden=true;history.replaceState(null,'',location.pathname);
- view.innerHTML='<section class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Owner password</button><button type="button" id="modeCode" aria-pressed="false">Worker access code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
+ view.innerHTML='<section class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Email &amp; password</button><button type="button" id="modeCode" aria-pressed="false">Worker access code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
  const form=view.querySelector('#loginForm'),field=form.querySelector('#passwordField');
  const pass=form.elements.namedItem('password'),send=form.querySelector('button[type=submit]');
  let mode='password';
@@ -32,7 +32,7 @@ function login(){
   document.querySelector('#modePassword').setAttribute('aria-pressed',String(mode==='password'));
   document.querySelector('#modeCode').setAttribute('aria-pressed',String(mode==='code'));
   document.querySelector('#modeLink').setAttribute('aria-pressed',String(mode==='link'));
-  document.querySelector('#authHint').textContent=mode==='password'?'Use your owner password or existing account password.':mode==='code'?'Ask the farm owner for your personal access code. Use your registered email and the code. No invitation email or Resend is required.':'Sign-in emails depend on the farm email provider; use a password or worker code if email is unavailable.';
+  document.querySelector('#authHint').textContent=mode==='password'?'Use the password for your existing account.':mode==='code'?'Ask the farm owner for your personal access code. Use your registered email and the code. No invitation email or Resend is required.':'Sign-in emails depend on the farm email provider; use a password or worker code if email is unavailable.';
   msg.textContent='';
  }
  document.querySelector('#modePassword').onclick=()=>{mode='password';displayMode()};
