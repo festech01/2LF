@@ -1,17 +1,26 @@
 module.exports=async function openOffice(){
- let tab='ledger',from='',to='',unit='',data,editing=null,member=null,issuedAccess=null;
+ let tab='overview',from='',to='',unit='',data,editing=null,member=null,issuedAccess=null;
  const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n||0);
  const selected=()=>data.records.filter(r=>(!from||r.farm_date>=from)&&(!to||r.farm_date<=to)&&(!unit||r.unit_code===unit));
- const labels={ledger:'Ledger & finances',team:'Workers & invitations',history:'Audit history',entry:'Record activity'};
+ const labels={overview:'Overview',ledger:'Ledger & finances',team:'Workers & invitations',history:'Audit history',entry:'Record activity'};
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
  async function load(){try{data=await api('data');render()}catch(e){msg.textContent=e.message}}
  function render(){
   editing=editing&&data.records.find(x=>x.id===editing.id);
-  view.innerHTML='<section class="panel"><span class="eyebrow">COMPANY OWNER</span><h1>Farm office</h1><nav>'+Object.entries(labels).map(([k,v])=>'<button data-tab="'+k+'">'+v+'</button>').join('')+'</nav></section><section class="panel" id="officeContent"></section>';
+  view.innerHTML='<section class="panel office-heading"><span class="eyebrow">COMPANY OWNER</span><h1>Farm office</h1><nav>'+Object.entries(labels).map(([k,v])=>'<button aria-current="'+(tab===k?'page':'false')+'" data-tab="'+k+'">'+v+'</button>').join('')+'</nav></section><section class="panel" id="officeContent"></section>';
   const content=document.querySelector('#officeContent');
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;editing=null;member=null;issuedAccess=null;msg.textContent='';if(tab==='entry'){entry();const back=document.createElement('button');back.textContent='Return to farm office';back.onclick=()=>{tab='ledger';load()};view.prepend(back);return}render()});
-  if(tab==='ledger'){
+  if(tab==='overview'){
+   const rows=data.records.filter(r=>!r.voided&&r.farm_date.slice(0,7)===today().slice(0,7));
+   const total=(list,kind)=>list.reduce((n,r)=>n+(r.kind===kind?Number(r.amount_ngn):0),0);
+   const revenue=total(rows,'sale'),expenses=total(rows,'expense');
+   const profits=account.units.filter(u=>u!=='Store').map(u=>{const list=rows.filter(r=>r.unit_code===u);return [u,total(list,'sale')-total(list,'expense')]});
+   const max=Math.max(1,...profits.map(x=>Math.abs(x[1])));
+   const recent=[...data.records].sort((a,b)=>b.farm_date.localeCompare(a.farm_date)).slice(0,3);
+   content.innerHTML='<h2>Farm overview</h2>'+farmFocus()+unitTiles(['BSF','Poultry','Fishery','Piggery','Agriculture','Store'].filter(u=>account.units.includes(u)),true)+'<p>Month to date · '+safe(today())+'</p><div class="kpis">'+[['Net profit',money(revenue-expenses)],['Revenue',money(revenue)],['Expenses',money(expenses)],['Profit margin',revenue?(100*(revenue-expenses)/revenue).toFixed(1)+'%':'—']].map(([k,v])=>'<div class="card"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div><div class="overview-panels"><section><h2>Profit by unit</h2>'+profits.map(([u,p])=>'<div class="barrow"><div class="line"><b>'+safe(u)+'</b><span>'+money(p)+'</span></div><div class="rail"><div class="fill" style="width:'+Math.abs(p)/max*100+'%"></div></div></div>').join('')+'</section><section><h2>Recent records</h2>'+recent.map(r=>'<article class="entry"><b>'+safe(r.item)+'</b><small>'+safe(r.unit_code)+' · '+safe(r.farm_date)+'</small></article>').join('')+(recent.length?'':'<p>No submissions yet.</p>')+'</section></div>';
+   content.querySelectorAll('[data-farm-unit]').forEach(b=>b.onclick=()=>{unit=b.dataset.farmUnit;tab='ledger';render()});
+  }else if(tab==='ledger'){
    const rows=selected(),sum=k=>rows.reduce((n,r)=>n+(!r.voided&&r.kind===k?Number(r.amount_ngn):0),0);
    content.innerHTML='<h2>Farm ledger</h2><div class="row"><label>Start date<input id="from" type="date" value="'+from+'"></label><label>End date<input id="to" type="date" value="'+to+'"></label><label>Farm unit<select id="unit"><option value="">All units</option>'+account.units.map(x=>option(x,x===unit)).join('')+'</select></label></div><p>Revenue <b>'+money(sum('sale'))+'</b> · Expenses <b>'+money(sum('expense'))+'</b> · Net profit <b>'+money(sum('sale')-sum('expense'))+'</b></p><button id="export">Export to Excel</button>'+rows.map(r=>'<article class="entry"><b>'+safe(r.item)+'</b> · '+safe(r.amount_ngn==null?r.quantity+' '+r.uom:money(r.amount_ngn))+'<small>'+safe([r.farm_date,r.unit_code,r.kind,person(r.submitted_by)].join(' · '))+'</small><p>'+safe(r.note)+'</p><button data-edit="'+safe(r.id)+'">Correct record</button></article>').join('')+(!rows.length?'<p>No records in this period.</p>':'');
    for(const key of ['from','to','unit'])document.querySelector('#'+key).onchange=e=>{const a=document.querySelector('#from').value,b=document.querySelector('#to').value;if(a&&b&&a>b){msg.textContent='Choose an end date on or after the start date.';return}from=a;to=b;unit=document.querySelector('#unit').value;msg.textContent='';render()};
