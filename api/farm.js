@@ -19,6 +19,11 @@ module.exports=async function(req,res){
    const response=await fetch(new URL(path,base),{method,headers:{apikey:apiKey,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});
    if(!response.ok){
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
+    if(path.startsWith('/functions/v1/farm-worker-invite')){
+     if(response.status===409)fail(409,'Worker email is already registered or cannot be invited.');
+     if(response.status===401||response.status===403)fail(403,'Owner invitation permission could not be confirmed. Sign in again.');
+     if(response.status>=500)fail(503,'Worker invitations could not be delivered. Check Supabase Auth email settings.');
+    }
     if(response.status>=500)fail(503,'Farm authentication is temporarily unavailable.');
     if(authMode)fail(401,'Sign-in failed. Check your email and password, or ask the farm owner to activate your account.');
     if(path.startsWith('/auth/v1/otp'))fail(400,'Unable to send a sign-in link. Check your registered account and email delivery settings, or use password sign-in.');
@@ -72,8 +77,11 @@ module.exports=async function(req,res){
    if(!body.name?.trim()||!Array.isArray(body.units)||!body.units.length||body.units.some(u=>!units.includes(u)))fail(400,'Provide a worker name and valid units.');
    let id=body.id;
    if(!id){
-    const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!secret)fail(503,'Worker invitations are awaiting setup.');
-    const invited=await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}});id=invited.id;
+    const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const invited=secret
+     ?await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}})
+     :await call('/functions/v1/farm-worker-invite',{method:'POST',data:{email:body.email}});
+    id=invited.id;
    }
    await call('/rest/v1/rpc/configure_worker',{method:'POST',data:{p_id:id,p_name:body.name,p_units:body.units,p_active:body.active!==false}});return res.json({ok:true});
   }
