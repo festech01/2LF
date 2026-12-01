@@ -1,4 +1,5 @@
 const ownerPage=require('../server/owner-page.js');
+const intelligence=require('../server/farm-intelligence');
 const cookieName='__Host-2lf_session';
 const replayHeaders={'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie'};
 module.exports=async function(req,res){
@@ -55,12 +56,18 @@ module.exports=async function(req,res){
   const units=(await call('/rest/v1/farm_units?select=code&order=code',{token})).map(x=>x.code);
   if(action==='exchange'||action==='session'||action==='password'){
    if(action==='exchange'||action==='password'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
-   return res.json({name:profile.display_name,owner,units});
+   return res.json({id:user.id,name:profile.display_name,owner,units,aiEnabled:!!process.env.OPENAI_API_KEY});
   }
   if(action==='record'&&method==='POST'){
+   if(body.expected_user&&body.expected_user!==user.id)fail(403,'Sign in as the worker who saved this entry.');
    if(!units.includes(body.unit_code))fail(403,'Unit access denied.');
-   const allowed=['client_entry_id','farm_date','unit_code','kind','item','quantity','uom','supplier','unit_price_ngn','amount_ngn','note'];
-   await call('/rest/v1/farm_records',{method:'POST',data:Object.fromEntries(allowed.filter(k=>k in body).map(k=>[k,body[k]]))});return res.json({ok:true});
+   if(typeof body.receipt==='string'&&body.receipt.length>650000)fail(400,'Choose a smaller receipt image.');
+   await call('/rest/v1/rpc/submit_farm_activity',{method:'POST',data:{p:body}});return res.json({ok:true});
+  }
+  if(action==='batches'&&method==='GET')return res.json(await call('/rest/v1/bsf_batches?select=code,started_on,notes&order=started_on.desc,code'));
+  if(action==='parse'&&method==='POST'){
+   if(typeof body.note!=='string'||!body.note.trim()||body.note.length>1500)fail(400,'Enter a note of up to 1,500 characters.');
+   return res.json(await intelligence.parse(body.note,units,body.date));
   }
   if(!owner)fail(403,'Owner access required.');
   if(action==='office'&&method==='GET'){res.setHeader('Content-Type','application/javascript');return res.end('('+ownerPage.toString()+')()')}
@@ -68,6 +75,18 @@ module.exports=async function(req,res){
   if(action==='data'&&method==='GET'){
    const [records,team,assignments,audit,reports]=await Promise.all(['farm_records?order=farm_date.desc,id','staff?order=id','staff_units?order=staff_id,unit_code','record_changes?order=changed_at.desc,record_id,revision','investor_reports?order=generated_at.desc,id'].map(rows));
    return res.json({records,team,assignments,audit,reports});
+  }
+  if(action==='operations'&&method==='GET'){
+   const [batches,stock,transfers]=await Promise.all(['bsf_batches?order=started_on.desc,code','farm_stock?order=unit_code,item,uom','farm_transfers?order=farm_date.desc,id'].map(rows));return res.json({batches,stock,transfers});
+  }
+  if(action==='batch'&&method==='POST'){await call('/rest/v1/bsf_batches',{method:'POST',data:{code:body.code.trim(),started_on:body.started_on,notes:body.notes}});return res.json({ok:true})}
+  if(action==='transfer'&&method==='POST'){await call('/rest/v1/rpc/move_farm_stock',{method:'POST',data:{p:body}});return res.json({ok:true})}
+  if(action==='receipt'&&method==='POST')return res.json({image:await call('/rest/v1/rpc/read_farm_receipt',{method:'POST',data:{p_id:body.id}})});
+  if(action==='report'&&method==='POST'){
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.month))fail(400,'Choose a month.');
+   const records=await rows('farm_records?select=farm_date,kind,unit_code,amount_ngn,voided&order=farm_date,id&farm_date=gte.'+body.month+'-01&farm_date=lt.'+new Date(Date.UTC(Number(body.month.slice(0,4)),Number(body.month.slice(-2)),1)).toISOString().slice(0,10));
+   const report=await intelligence.report(body.month,records,body.ai===true);
+   await call('/rest/v1/investor_reports',{method:'POST',data:{month_start:body.month+'-01',metrics_snapshot:report.metrics,narrative:report.narrative,model_name:report.model,generated_by:user.id}});return res.json(report);
   }
   if(action==='correct'&&method==='POST'){
    const changes={note:body.note,item:body.item,amount_ngn:body.amount_ngn,quantity:body.quantity,unit_price_ngn:body.unit_price_ngn,revision:body.revision+1,correction_reason:body.reason};
@@ -104,3 +123,4 @@ module.exports=async function(req,res){
   fail(404,'Unavailable.');
  }catch(e){res.status(e.status||500).json({error:e.status?e.message:'Farm service is temporarily unavailable.'})}
 };
+
