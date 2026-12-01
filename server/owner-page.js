@@ -26,7 +26,7 @@ module.exports=async function openOffice(){
    content.innerHTML=codePanel+
     '<h2>'+(m?'Edit worker':'Add a worker')+'</h2><form>'+
     '<label>Name<input name="name" maxlength="120" value="'+safe(m?.display_name)+'" required></label>'+
-    (!m?'<label>Worker email<input name="email" type="email" maxlength="254" required></label><label>Access method<select name="accessMethod"><option value="code">Create private access code (no email required)</option><option value="email">Send invitation email (requires SMTP)</option></select></label><p class="sub" id="workerAccessHint">The code will appear once after you create the worker. Give it to them privately.</p>':'')+
+    (!m?'<label>Worker email<input name="email" type="email" maxlength="254" required></label><label>Access method<select name="accessMethod"><option value="code">Create private access code (no email delivery)</option><option value="email">Send invitation email (requires SMTP)</option></select></label><p class="sub" id="workerAccessHint">The code will appear once after you create the worker. Give it to them privately.</p>':'')+
     '<fieldset><legend>Assigned units</legend>'+account.units.map(u=>'<label class="check"><input type="checkbox" name="assigned" value="'+safe(u)+'" '+(m&&data.assignments.some(a=>a.staff_id===m.id&&a.unit_code===u)?'checked':'')+'>'+safe(u)+'</label>').join('')+'</fieldset>'+
     '<label class="check"><input type="checkbox" name="active" '+(!m||m.active?'checked':'')+'>Active</label>'+
     '<button type="submit">'+(m?'Save changes':'Create worker code')+'</button></form>'+
