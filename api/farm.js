@@ -20,9 +20,10 @@ module.exports=async function(req,res){
    if(!response.ok){
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
     if(path.startsWith('/functions/v1/farm-worker-invite')){
-     if(response.status===409)fail(409,'Worker email is already registered or cannot be invited.');
-     if(response.status===401||response.status===403)fail(403,'Owner invitation permission could not be confirmed. Sign in again.');
-     if(response.status>=500)fail(503,'Worker invitations could not be delivered. Check Supabase Auth email settings.');
+     if(response.status===409)fail(409,data?.mode==='create-code'?'This email already has an account. Use another email or reset an existing worker code.':'Worker email is already registered or cannot be invited.');
+     if(response.status===400)fail(400,'Check the worker name, email and selected farm units.');
+     if(response.status===401||response.status===403)fail(403,'Company owner permission could not be confirmed. Sign in again.');
+     if(response.status>=500)fail(503,data?.mode==='invite'||!data?.mode?'Worker invitation email could not be delivered. Check Supabase Auth email settings.':'Worker access code could not be issued. Check farm settings.');
     }
     if(response.status>=500)fail(503,'Farm authentication is temporarily unavailable.');
     if(authMode)fail(401,'Sign-in failed. Check your email and password, or ask the farm owner to activate your account.');
@@ -72,6 +73,21 @@ module.exports=async function(req,res){
    const changes={note:body.note,item:body.item,amount_ngn:body.amount_ngn,quantity:body.quantity,unit_price_ngn:body.unit_price_ngn,revision:body.revision+1,correction_reason:body.reason};
    const changed=await call('/rest/v1/farm_records?id=eq.'+encodeURIComponent(body.id)+'&revision=eq.'+Number(body.revision),{method:'PATCH',data:changes,headers:{Prefer:'return=representation'}});
    if(!changed.length)fail(409,'The record changed. Reload and review it.');return res.json({ok:true});
+  }
+  if(action==='worker-code'&&method==='POST'){
+   if(body.reset===true){
+    if(typeof body.id!=='string'||!/^[-0-9a-f]{36}$/i.test(body.id))fail(400,'Choose a registered worker.');
+    const codeResult=await call('/functions/v1/farm-worker-invite',{method:'POST',data:{mode:'reset-code',id:body.id}});
+    return res.json({ok:true,id:codeResult.id,code:codeResult.code});
+   }
+   if(typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>120
+      ||typeof body.email!=='string'||!body.email.includes('@')||body.email.length>254
+      ||!Array.isArray(body.units)||!body.units.length||body.units.some(u=>!units.includes(u)))
+       fail(400,'Enter worker name, email, and assigned units.');
+   const codeResult=await call('/functions/v1/farm-worker-invite',{method:'POST',data:{
+    mode:'create-code',name:body.name.trim(),email:body.email.trim(),units:body.units,active:body.active!==false
+   }});
+   return res.json({ok:true,id:codeResult.id,code:codeResult.code,email:body.email.trim().toLowerCase()});
   }
   if(action==='worker'&&method==='POST'){
    if(!body.name?.trim()||!Array.isArray(body.units)||!body.units.length||body.units.some(u=>!units.includes(u)))fail(400,'Provide a worker name and valid units.');
