@@ -12,12 +12,19 @@ module.exports=async function(req,res){
   const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
   const setCookie=(token,age)=>res.setHeader('Set-Cookie',cookieName+'='+token+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age);
   if(action==='logout'&&method==='POST'){setCookie('',0);return res.json({ok:true})}
-  if(action!=='signin'&&action!=='exchange'&&!cookie)fail(401,'Sign in to continue.');
+  if(!['signin','exchange','password'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
   const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
   if(!base||!key)fail(503,'Farm account sign-in is awaiting setup.');
-  async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={}}={}){
+  async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={},authMode=false}={}){
    const response=await fetch(new URL(path,base),{method,headers:{apikey:apiKey,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});
-   if(!response.ok){if(response.status===401)fail(401,'Your sign-in has expired.');fail(response.status,'Request could not be completed. Check your permissions and entries.')}
+   if(!response.ok){
+    if(response.status===429)fail(429,'Too many requests. Please try again later.');
+    if(response.status>=500)fail(503,'Farm authentication is temporarily unavailable.');
+    if(authMode)fail(401,'Sign-in failed. Check your email and password, or ask the farm owner to activate your account.');
+    if(path.startsWith('/auth/v1/otp'))fail(400,'Unable to send a sign-in link. Check your registered account and email delivery settings, or use password sign-in.');
+    if(response.status===401)fail(401,'Your sign-in has expired.');
+    fail(response.status,'Request could not be completed. Check your permissions and entries.');
+   }
    const text=await response.text();return text?JSON.parse(text):null;
   }
   if(action==='signin'&&method==='POST'){
@@ -25,7 +32,14 @@ module.exports=async function(req,res){
    await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:false}});
    return res.json({ok:true});
   }
-  const token=action==='exchange'&&method==='POST'?body.token:cookie;
+  let passwordToken;
+  if(action==='password'){
+   if(method!=='POST')fail(405,'Use the sign-in form.');
+   if(typeof body.email!=='string'||body.email.length>254||!body.email.includes('@')||typeof body.password!=='string'||!body.password||body.password.length>1024)fail(400,'Enter your account email and password.');
+   const authenticated=await call('/auth/v1/token?grant_type=password',{method:'POST',token:'',data:{email:body.email.trim().toLowerCase(),password:body.password},authMode:true});
+   passwordToken=authenticated?.access_token;
+  }
+  const token=action==='exchange'&&method==='POST'?body.token:action==='password'?passwordToken:cookie;
   if(typeof token!=='string'||token.length>12000||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))fail(401,'Sign in to continue.');
   const user=await call('/auth/v1/user',{token});
   const [profile]=await call('/rest/v1/staff?id=eq.'+encodeURIComponent(user.id)+'&select=id,display_name,role,active',{token});
@@ -33,8 +47,8 @@ module.exports=async function(req,res){
   const owner=await call('/rest/v1/rpc/is_company_owner',{method:'POST',data:{},token});
   if(!owner&&profile.role!=='unit_worker')fail(403,'Account access is unavailable.');
   const units=(await call('/rest/v1/farm_units?select=code&order=code',{token})).map(x=>x.code);
-  if(action==='exchange'||action==='session'){
-   if(action==='exchange'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
+  if(action==='exchange'||action==='session'||action==='password'){
+   if(action==='exchange'||action==='password'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
    return res.json({name:profile.display_name,owner,units});
   }
   if(action==='record'&&method==='POST'){
