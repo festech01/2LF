@@ -72,8 +72,11 @@ module.exports=async function(req,res){
    if(!body.name?.trim()||!Array.isArray(body.units)||!body.units.length||body.units.some(u=>!units.includes(u)))fail(400,'Provide a worker name and valid units.');
    let id=body.id;
    if(!id){
-    const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!secret)fail(503,'Worker invitations are awaiting setup.');
-    const invited=await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}});id=invited.id;
+    const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const invited=secret
+     ?await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}})
+     :await call('/functions/v1/farm-worker-invite',{method:'POST',data:{email:body.email}});
+    id=invited.id;
    }
    await call('/rest/v1/rpc/configure_worker',{method:'POST',data:{p_id:id,p_name:body.name,p_units:body.units,p_active:body.active!==false}});return res.json({ok:true});
   }
