@@ -78,7 +78,7 @@ module.exports=async function(req,res){
    if(body.reset===true){
     if(typeof body.id!=='string'||!/^[-0-9a-f]{36}$/i.test(body.id))fail(400,'Choose a registered worker.');
     const codeResult=await call('/functions/v1/farm-worker-invite',{method:'POST',data:{mode:'reset-code',id:body.id}});
-    return res.json({ok:true,id:codeResult.id,code:codeResult.code});
+    return res.json({ok:true,id:codeResult.id,code:codeResult.code,email:codeResult.email});
    }
    if(typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>120
       ||typeof body.email!=='string'||!body.email.includes('@')||body.email.length>254
