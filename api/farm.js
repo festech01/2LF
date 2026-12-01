@@ -19,6 +19,11 @@ module.exports=async function(req,res){
    const response=await fetch(new URL(path,base),{method,headers:{apikey:apiKey,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});
    if(!response.ok){
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
+    if(path.startsWith('/functions/v1/farm-worker-invite')){
+     if(response.status===409)fail(409,'Worker email is already registered or cannot be invited.');
+     if(response.status===401||response.status===403)fail(403,'Owner invitation permission could not be confirmed. Sign in again.');
+     if(response.status>=500)fail(503,'Worker invitations could not be delivered. Check Supabase Auth email settings.');
+    }
     if(response.status>=500)fail(503,'Farm authentication is temporarily unavailable.');
     if(authMode)fail(401,'Sign-in failed. Check your email and password, or ask the farm owner to activate your account.');
     if(path.startsWith('/auth/v1/otp'))fail(400,'Unable to send a sign-in link. Check your registered account and email delivery settings, or use password sign-in.');
