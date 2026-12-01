@@ -4,12 +4,44 @@ let account;
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos'}).format(new Date());
 async function api(action,data){
  const r=await fetch('/api/farm?action='+action,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
- const result=await r.json();if(!r.ok){if(r.status===401&&account)login();throw Error(result.error||'Request failed.')}return result;
+ const result=(r.headers.get('content-type')||'').includes('application/json')?await r.json():{error:'Farm service is unavailable. Please try again.'};if(!r.ok){if(r.status===401&&account)login();throw Error(result.error||'Request failed.')}return result;
 }
-function submit(form,fn){form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button[type=submit],button:not([type])');if(button.disabled)return;button.disabled=true;msg.textContent='';try{await fn(Object.fromEntries(new FormData(form)))}catch(e){msg.textContent=e.message}finally{button.disabled=false}}}
+function submit(form,fn){
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const button=form.querySelector('button[type=submit],button:not([type])');
+  if(!button||button.disabled)return;
+  const label=button.textContent;
+  button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Please wait…';msg.textContent='';
+  try{await fn(Object.fromEntries(new FormData(form)))}
+  catch(e){msg.textContent=e.message}
+  finally{button.disabled=false;button.removeAttribute('aria-busy');button.textContent=label}
+ };
+}
 function login(){
- account=null;exit.hidden=true;history.replaceState(null,'',location.pathname);view.innerHTML='<form class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Use the email address registered with the farm to receive a private sign-in link.</p><label>Email address<input type="email" name="email" autocomplete="email" required></label><button>Send sign-in link</button></form>';
- submit(view.querySelector('form'),async d=>{await api('signin',d);msg.textContent='Check your inbox for your sign-in link.'});
+ account=null;exit.hidden=true;history.replaceState(null,'',location.pathname);
+ view.innerHTML='<section class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Email &amp; password</button><button type="button" id="modeLink" aria-pressed="false">Email sign-in link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField">Password<input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
+ const form=view.querySelector('#loginForm'),field=form.querySelector('#passwordField');
+ const pass=form.elements.namedItem('password'),send=form.querySelector('button[type=submit]');
+ let mode='password';
+ function displayMode(){
+  field.hidden=mode!=='password';pass.required=mode==='password';send.textContent=mode==='password'?'Sign in securely':'Send sign-in link';
+  document.querySelector('#modePassword').setAttribute('aria-pressed',String(mode==='password'));
+  document.querySelector('#modeLink').setAttribute('aria-pressed',String(mode==='link'));
+  document.querySelector('#authHint').textContent=mode==='password'?'Use the password set for your existing farm account. New accounts must be activated by the farm owner.':'Sign-in emails depend on your registered account and the farm email provider. Check spam or use your password.';
+  msg.textContent='';
+ }
+ document.querySelector('#modePassword').onclick=()=>{mode='password';displayMode()};
+ document.querySelector('#modeLink').onclick=()=>{mode='link';displayMode()};
+ submit(form,async d=>{
+  if(mode==='password'){
+   account=await api('password',{email:d.email.trim(),password:d.password});
+   await showWorkspace();
+  }else{
+   await api('signin',{email:d.email.trim()});
+   msg.textContent='If this address is registered and email delivery is available, a sign-in link should arrive. Check spam or contact the farm administrator.';
+  }
+ });
 }
 function entry(){
  const units=[...account.units].sort((a,b)=>a==='BSF'?-1:b==='BSF'?1:a.localeCompare(b));
@@ -19,13 +51,20 @@ function entry(){
  function fields(){a.value.value='';price();document.querySelector('#valueLabel').textContent=financial()?'Total amount (₦)':'Quantity';a.value.step=a.kind.value==='mortality'?'1':financial()?'.01':'.001';a.value.min=a.value.step;document.querySelector('#measure').hidden=financial();a.uom.innerHTML=(a.kind.value==='mortality'?['head']:['kg','g','bag','tray','egg','head','piece','litre']).map(x=>'<option>'+x+'</option>').join('')}
  fields();a.kind.onchange=fields;const id=crypto.randomUUID();submit(f,async d=>{const fin=financial(),p=priceData(d);await api('record',{client_entry_id:id,farm_date:d.farm_date,unit_code:d.unit_code,kind:d.kind,item:d.item.trim(),note:d.note,supplier:d.supplier,amount_ngn:fin?Number(d.value):null,quantity:fin?p.priceQty:Number(d.value),uom:fin?p.priceUom:d.uom,unit_price_ngn:fin?p.unitPrice:null});entry();msg.textContent='Record submitted.'});
 }
+async function showWorkspace(){
+ exit.hidden=false;msg.textContent='';
+ if(account.owner){
+  const r=await fetch('/api/farm?action=office',{cache:'no-store'});
+  if(!r.ok)throw Error('Owner access is unavailable.');
+  const url=URL.createObjectURL(await r.blob()),script=document.createElement('script');
+  script.src=url;script.onload=()=>URL.revokeObjectURL(url);document.body.append(script);
+ }else entry();
+}
 async function boot(){
  const hash=new URLSearchParams(location.hash.slice(1)),token=hash.get('access_token');
  if(location.hash)history.replaceState(null,'',location.pathname);
- try{account=await api(token?'exchange':'session',token?{token}:undefined);exit.hidden=false;msg.textContent='';
- if(account.owner){const r=await fetch('/api/farm?action=office',{cache:'no-store'});if(!r.ok)throw Error('Owner access is unavailable.');const url=URL.createObjectURL(await r.blob());const script=document.createElement('script');script.src=url;script.onload=()=>URL.revokeObjectURL(url);document.body.append(script)}
- else entry();
- }catch(e){login();if(token||e.message!=='Sign in to continue.')msg.textContent=e.message}
+ try{account=await api(token?'exchange':'session',token?{token}:undefined);await showWorkspace()}
+ catch(e){login();if(token||e.message!=='Sign in to continue.')msg.textContent=e.message}
 }
 exit.onclick=async()=>{try{await api('logout',{});location.replace('/')}catch(e){msg.textContent=e.message}};
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});boot();
