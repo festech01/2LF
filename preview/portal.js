@@ -49,36 +49,50 @@ function login(){
   }
  });
 }
-function entry(){
+function entry(view=document.querySelector("#view")){
  const units=[...account.units].sort((a,b)=>a==='BSF'?-1:b==='BSF'?1:a.localeCompare(b));
- view.innerHTML='<form class="panel"><div class="eyebrow">WORKER WORKSPACE</div><h1>Daily farm record</h1><p>'+safe(account.name)+'</p><div class="row"><label>Assigned farm unit<select name="unit_code" required>'+units.map(u=>'<option>'+safe(u)+'</option>').join('')+'</select></label><label>Farm date<input type="date" name="farm_date" value="'+today()+'" max="'+today()+'" required></label></div><label>Record type<select name="kind">'+[['harvest','Harvest'],['expense','Expense / purchase'],['sale','Sale'],['feed_used','Feed used'],['mortality','Mortality']].map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label id="batchField">BSF batch<select name="batch_code"><option value="">Unassigned</option></select></label><label>Item or activity<input name="item" maxlength="160" required></label><label>Supplier or source<input name="supplier" maxlength="180"></label>'+priceFields()+'<label><span id="valueLabel"></span><input name="value" type="number" required></label><label id="measure">Unit of measure<select name="uom"></select></label><label>Purchase or activity details<textarea name="note" rows="6" maxlength="4000"></textarea></label><label>Receipt photo (optional)<input type="file" name="receipt" accept="image/*"></label><details><summary>Quick note to draft</summary><textarea name="quick" maxlength="1500" placeholder="Bought 3 bags of feed for ₦36,000"></textarea><button type="button" id="parseQuick">Draft entry</button><small>'+(account.aiEnabled?'Review the draft before submitting.':'AI service setup is pending.')+'</small></details><button type="submit">Submit record</button><p id="queueStatus" role="status"></p><button id="retrySync" type="button">Sync pending entries</button></form>';
+ view.innerHTML='<form class="panel"><div class="eyebrow">FARM OPERATIONS</div><h1>Daily farm record</h1><p>'+safe(account.name)+'</p><div class="row"><label>Assigned farm unit<select name="unit_code" required>'+units.map(u=>'<option>'+safe(u)+'</option>').join('')+'</select></label><label>Farm date<input type="date" name="farm_date" value="'+today()+'" max="'+today()+'" required></label></div><label>Record type<select name="kind">'+[['harvest','Harvest'],['expense','Expense / purchase'],['sale','Sale'],['feed_used','Feed used'],['mortality','Mortality']].map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label id="batchField">BSF batch<select name="batch_code"><option value="">Unassigned</option></select></label><label>Item or activity<input name="item" maxlength="160" required></label><label>Supplier or source<input name="supplier" maxlength="180"></label>'+priceFields()+'<label><span id="valueLabel"></span><input name="value" type="number" required></label><label id="measure">Unit of measure<select name="uom"></select></label><label>Purchase or activity details<textarea name="note" rows="6" maxlength="4000"></textarea></label><label>Receipt photo (optional)<input type="file" name="receipt" accept="image/*"></label><details><summary>Quick note to draft</summary><textarea name="quick" maxlength="1500" placeholder="Bought 3 bags of feed for ₦36,000"></textarea><button type="button" id="parseQuick">Draft entry</button><small>'+(account.aiEnabled?'Review the draft before submitting.':'AI service setup is pending.')+'</small></details><button type="submit">Submit record</button><p id="queueStatus" role="status"></p><button id="retrySync" type="button">Sync pending entries</button></form>';
  const shortcuts=document.createElement('nav');shortcuts.className='production-links';
  for(const [unit,key,label] of [['BSF','bsf','BSF production'],['Poultry','poultry','Poultry flocks']]){
   if(!account.units.includes(unit))continue;
   const button=document.createElement('button');button.innerHTML=farmIcon(key)+safe(label);
-  button.onclick=()=>{view.innerHTML='<button id="returnDaily">Back to daily record</button><section class="panel" id="unitLog"></section>';view.querySelector('#returnDaily').onclick=entry;productionPanel(view.querySelector('#unitLog'),key)};shortcuts.append(button);
+  button.onclick=()=>workerPage(key,true);shortcuts.append(button);
  }
- view.prepend(shortcuts);
+ if(!account.owner)view.prepend(shortcuts);
  const badge=document.createElement('div');view.querySelector('[name=unit_code]').closest('label').append(badge);const unitPicker=view.querySelector('[name=unit_code]');const updateMark=()=>{badge.innerHTML=unitPicker.value?unitMark(unitPicker.value):''};unitPicker.addEventListener('change',updateMark);updateMark();
  const f=view.querySelector('form'),a=f.elements,financial=()=>['expense','sale'].includes(a.kind.value),price=bindPricing(f,financial);
  a.priceUom.querySelector('option[value="service"]')?.remove();for(const option of [...a.priceUom.options])if(option.value==='service')option.remove();
  function fields(){a.value.value='';price();document.querySelector('#valueLabel').textContent=financial()?'Total amount (₦)':'Quantity';a.value.step=a.kind.value==='mortality'?'1':financial()?'.01':'.001';a.value.min=a.value.step;document.querySelector('#measure').hidden=financial();a.uom.innerHTML=(a.kind.value==='mortality'?['head']:['kg','g','bag','tray','egg','head','piece','litre']).map(x=>'<option>'+x+'</option>').join('')}
- fields();wireExtras(f);a.kind.onchange=fields;const id=crypto.randomUUID();submit(f,async d=>{const fin=financial(),p=priceData(d);const result=await submitActivity({receipt:await receiptData(a.receipt.files[0]),batch_code:d.batch_code||null,client_entry_id:id,farm_date:d.farm_date,unit_code:d.unit_code,kind:d.kind,item:d.item.trim(),note:d.note,supplier:d.supplier,amount_ngn:fin?Number(d.value):null,quantity:fin?p.priceQty:Number(d.value),uom:fin?p.priceUom:d.uom,unit_price_ngn:fin?p.unitPrice:null});entry();msg.textContent='Record submitted.'});
+ fields();wireExtras(f);a.kind.onchange=fields;const id=crypto.randomUUID();submit(f,async d=>{const fin=financial(),p=priceData(d);const result=await submitActivity({receipt:await receiptData(a.receipt.files[0]),batch_code:d.batch_code||null,client_entry_id:id,farm_date:d.farm_date,unit_code:d.unit_code,kind:d.kind,item:d.item.trim(),note:d.note,supplier:d.supplier,amount_ngn:fin?Number(d.value):null,quantity:fin?p.priceQty:Number(d.value),uom:fin?p.priceUom:d.uom,unit_price_ngn:fin?p.unitPrice:null});entry(view);msg.textContent='Record submitted.'});
+}
+function workerPage(key,push=false){
+ const permitted={bsf:'BSF',poultry:'Poultry'};
+ if(key!=='daily'&&!account.units.includes(permitted[key]))key='daily';
+ if(push)history.pushState({worker:key},'','#'+key);
+ if(key==='daily'){entry();return}
+ view.innerHTML='<button id="returnDaily">← Daily records</button><section class="panel" id="unitLog"></section>';
+ view.querySelector('#returnDaily').onclick=()=>history.state?.worker===key?history.back():workerPage('daily');
+ productionPanel(view.querySelector('#unitLog'),key);
 }
 async function showWorkspace(){
  exit.hidden=false;msg.textContent='';if(!account.owner)sessionStorage.setItem('2lf-entry-context',JSON.stringify({id:account.id,name:account.name,units:account.units,owner:false,aiEnabled:false}));syncFarm().catch(e=>msg.textContent=e.message);
  if(account.owner){
+  view.innerHTML='<section class="panel" role="status">Opening finance workspace…</section>';
   const r=await fetch('/api/farm?action=office',{cache:'no-store'});
   if(!r.ok)throw Error('Owner access is unavailable.');
   const url=URL.createObjectURL(await r.blob()),script=document.createElement('script');
   script.src=url;script.onload=()=>URL.revokeObjectURL(url);document.body.append(script);
- }else entry();
+  }else{
+  history.replaceState({worker:'daily'},'',location.pathname);
+  window.onpopstate=e=>{if(account&&!account.owner)workerPage(e.state?.worker||'daily')};entry();
+ }
 }
+const brandReady=loadBrand();
 async function boot(){
  const hash=new URLSearchParams(location.hash.slice(1)),token=hash.get('access_token');
  if(location.hash)history.replaceState(null,'',location.pathname);
  try{account=await api(token?'exchange':'session',token?{token}:undefined);await showWorkspace()}
- catch(e){if(!navigator.onLine&&!token){const saved=JSON.parse(sessionStorage.getItem('2lf-entry-context')||'null');if(saved?.id){account=saved;entry();msg.textContent='Offline entry. Saved records will sync when you reconnect.';return}}login();if(token||e.message!=='Sign in to continue.')msg.textContent=e.message}
+ catch(e){await brandReady;if(!navigator.onLine&&!token){const saved=JSON.parse(sessionStorage.getItem('2lf-entry-context')||'null');if(saved?.id){account=saved;entry();msg.textContent='Offline entry. Saved records will sync when you reconnect.';return}}login();if(token||e.message!=='Sign in to continue.')msg.textContent=e.message}
 }
 exit.onclick=async()=>{try{await api('logout',{});sessionStorage.removeItem('2lf-entry-context');location.replace('/')}catch(e){msg.textContent=e.message}};
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});boot();

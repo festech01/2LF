@@ -13,7 +13,7 @@ module.exports=async function(req,res){
   const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
   const setCookie=(token,age)=>res.setHeader('Set-Cookie',cookieName+'='+token+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age);
   if(action==='logout'&&method==='POST'){setCookie('',0);return res.json({ok:true})}
-  if(!['signin','exchange','password'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
+  if(!['signin','exchange','password','brand','manifest'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
   const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
   if(!base||!key)fail(503,'Farm account sign-in is awaiting setup.');
   async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={},authMode=false}={}){
@@ -40,6 +40,13 @@ module.exports=async function(req,res){
    }
    const text=await response.text();return text?JSON.parse(text):null;
   }
+  const brandPath='/rest/v1/workspace_brand?id=eq.1&select=name,images,revision';
+  if(method==='GET' && ['brand','manifest'].includes(action)){
+   const [brand]=await call(brandPath,{token:''});
+   if(action==='brand')return res.json(brand);
+   const manifest=require('../preview/farm.webmanifest.json');
+   return res.json({...manifest,name:brand.name,short_name:brand.name.slice(0,24),...(brand.images.logo?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
+  }
   if(action==='signin'&&method==='POST'){
    if(typeof body.email!=='string'||body.email.length>254)fail(400,'Enter your account email.');
    await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:false}});
@@ -54,12 +61,14 @@ module.exports=async function(req,res){
   }
   const token=action==='exchange'&&method==='POST'?body.token:action==='password'?passwordToken:cookie;
   if(typeof token!=='string'||token.length>12000||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))fail(401,'Sign in to continue.');
-  const user=await call('/auth/v1/user',{token});
+  const [user,owner,unitRows]=await Promise.all([
+   call('/auth/v1/user',{token}),
+   call('/rest/v1/rpc/is_company_owner',{method:'POST',data:{},token}),
+   call('/rest/v1/farm_units?select=code&order=code',{token})
+  ]);
   const [profile]=await call('/rest/v1/staff?id=eq.'+encodeURIComponent(user.id)+'&select=id,display_name,role,active',{token});
-  if(!profile?.active)fail(403,'This account has no active farm assignment.');
-  const owner=await call('/rest/v1/rpc/is_company_owner',{method:'POST',data:{},token});
-  if(!owner&&profile.role!=='unit_worker')fail(403,'Account access is unavailable.');
-  const units=(await call('/rest/v1/farm_units?select=code&order=code',{token})).map(x=>x.code);
+  if(!profile?.active||(!owner&&profile.role!=='unit_worker'))fail(403,'This account has no active farm assignment.');
+  const units=unitRows.map(x=>x.code);
   if(action==='exchange'||action==='session'||action==='password'){
    if(action==='exchange'||action==='password'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
    return res.json({id:user.id,name:profile.display_name,owner,units,aiEnabled:!!process.env.OPENAI_API_KEY});
@@ -87,11 +96,25 @@ module.exports=async function(req,res){
    return res.json(await intelligence.parse(body.note,units,body.date));
   }
   if(!owner)fail(403,'Owner access required.');
+  if(action==='saveBrand'&&method==='POST'){
+   const {name,images,revision}=body;
+   const slots=['logo','cover','BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
+   if(typeof name!=='string'||!name.trim()||name.trim().length>80||!Number.isSafeInteger(revision)||!images||Array.isArray(images)||typeof images!=='object')fail(400,'Check the business name and images.');
+   for(const [slot,image] of Object.entries(images)){
+    if(!slots.includes(slot)||typeof image!=='string'||image.length>190000||!/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+=*$/.test(image))fail(400,'Upload a supported image.');
+   }
+   const [saved]=await call(brandPath+'&revision=eq.'+revision,{method:'PATCH',data:{name:name.trim(),images,revision:revision+1},headers:{Prefer:'return=representation'}});
+   if(!saved)fail(409,'Branding was changed on another device. Reload before editing.');
+   return res.json(saved);
+  }
   if(action==='office'&&method==='GET'){res.setHeader('Content-Type','application/javascript');return res.end('('+ownerPage.toString()+')()')}
-  async function rows(table){const result=[];let start=0;for(;;){const batch=await call('/rest/v1/'+table,{headers:{Range:start+'-'+(start+499)}});result.push(...batch);if(!batch.length)break;start+=batch.length}return result}
+  async function rows(table){const result=[];let start=0;for(;;){const batch=await call('/rest/v1/'+table,{headers:{Range:start+'-'+(start+499)}});result.push(...batch);if(!batch.length)break;start+=batch.length;if(batch.length<500)break}return result}
   if(action==='data'&&method==='GET'){
-   const [records,team,assignments,audit,reports]=await Promise.all(['farm_records?order=farm_date.desc,id','staff?order=id','staff_units?order=staff_id,unit_code','record_changes?order=changed_at.desc,record_id,revision','investor_reports?order=generated_at.desc,id'].map(rows));
-   return res.json({records,team,assignments,audit,reports});
+   const tables={records:'farm_records?order=farm_date.desc,id',team:'staff?order=id',assignments:'staff_units?order=staff_id,unit_code',audit:'record_changes?order=changed_at.desc,record_id,revision',reports:'investor_reports?order=generated_at.desc,id'};
+   const scopes={overview:['records'],ledger:['records','team'],operations:['records'],team:['team','assignments'],history:['audit','team'],reports:['reports']};
+   const keys=req.query.section?scopes[req.query.section]:Object.keys(tables);
+   if(!Array.isArray(keys))fail(400,'Unknown section.');
+   return res.json(Object.fromEntries(await Promise.all(keys.map(async k=>[k,await rows(tables[k])]))));
   }
   if(action==='operations'&&method==='GET'){
    const [batches,stock,transfers]=await Promise.all(['bsf_batches?order=started_on.desc,code','farm_stock?order=unit_code,item,uom','farm_transfers?order=farm_date.desc,id'].map(rows));return res.json({batches,stock,transfers});

@@ -48,7 +48,25 @@ async function productionPanel(root,key){
   root.innerHTML='<div class="production-head"><div><span class="eyebrow">'+(bsf?'BLACK SOLDIER FLY':'POULTRY')+'</span><h2>'+title+'</h2></div><button id="newProduction">'+(entryOpen?'Close form':bsf?'Record a collection':'Record flock day')+'</button></div><div id="productionForm"></div><div class="row"><label>Reporting month<input type="month" id="prodMonth" required></label><label>'+(bsf?'Egg batch':'Flock')+'<select id="prodFilter"><option value="">All '+(bsf?'batches':'flocks')+'</option>'+options(bsf?[...new Set(log.map(r=>r.batch))]:['Noilers','Layers'])+'</select></label></div><div id="productionResults"></div>';
   const m=root.querySelector('#prodMonth'),f=root.querySelector('#prodFilter');m.value=month;f.value=filter;
   function results(){const list=selected();root.querySelector('#productionResults').innerHTML=summary(list)+'<h3>Records</h3>'+(account.owner&&list.length?'<button id="exportProduction">Export selection to Excel</button>':'')+history(list);
-   const ex=root.querySelector('#exportProduction');if(ex)ex.onclick=()=>{const keys=Object.keys(list[0]);const url=URL.createObjectURL(excelWorkbook([[title,[keys,...list.map(r=>keys.map(k=>r[k]??''))]]]));const a=document.createElement('a');a.href=url;a.download=key+'-'+month+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+   const ex=root.querySelector('#exportProduction');
+   if(ex)ex.onclick=()=>{
+    const name=(bsf?'BSF':'Poultry')+'-'+month+'-'+(filter||'all');
+    const groups=root.querySelectorAll('.flock-summary');
+    const metrics=[['Group','Metric','Value']];
+    for(const section of (groups.length?groups:[root.querySelector('#productionResults')])){
+     const group=section.querySelector('h3')?.textContent||filter||'All';
+     for(const card of section.querySelectorAll('.card'))metrics.push([bsf?(filter||'All batches'):group,card.querySelector('span').textContent,card.querySelector('strong').textContent]);
+    }
+    if(bsf){
+     const daily={};
+     for(const r of list){daily[r.farm_date]??={Eggs:0,Neonates:0,Larvae:0};daily[r.farm_date][r.stage]+=grams(r)}
+     const details=list.map(r=>({...r,grams:grams(r),source_collection:r.source_id?stageLabel(log.find(x=>x.id===r.source_id)):''}));
+     downloadSheets(name,[['Selected month',metrics],['Daily weights',[['Date','Eggs (g)','Neonates (g)','Larvae (g)'],...Object.entries(daily).map(([day,d])=>[day,d.Eggs,d.Neonates,d.Larvae])]],['Batch collections',exportRows(details,['farm_date','batch','stage','weight','unit','grams','insect_count','source_collection','source_id','id','notes','worker'])]]);
+    }else{
+     const sheets=['Noilers','Layers'].filter(f=>!filter||filter===f).map(f=>[f,exportRows(list.filter(r=>r.flock===f).map(r=>({...r,laying_percent:r.hens?100*r.eggs/r.hens:null})),['farm_date','flock','opening','added','departed','deaths','closing','hens','eggs','laying_percent','notes','worker'])]);
+     downloadSheets(name,[['Selected month',metrics],...sheets]);
+    }
+   };
   }
   m.onchange=()=>{if(m.value){month=m.value;results()}};f.onchange=()=>{filter=f.value;results()};
   root.querySelector('#newProduction').onclick=()=>{entryOpen=!entryOpen;draw()};results();

@@ -35,3 +35,11 @@ function excelWorkbook(sheets) {
   }
   return new Blob([...files,...central,header(22,[[0,4,0x06054b50],[8,2,entries.length],[10,2,entries.length],[12,4,centralSize],[16,4,offset]])],{type:contentType+'sheet'});
 }
+
+function exportRows(list,keys){
+ return [keys,...list.map(row=>keys.map(k=>typeof row[k]==='object'&&row[k]!==null?JSON.stringify(row[k]):row[k]??''))];
+}
+function downloadSheets(name,sheets){
+ const url=URL.createObjectURL(excelWorkbook(sheets)),link=document.createElement('a');
+ link.href=url;link.download=name.replace(/[^\w.-]+/g,'_')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

@@ -1,7 +1,78 @@
-function unitMark(unit){const marks={BSF:'bsf',Poultry:'poultry',Agriculture:'agriculture',Fishery:'fishery'};return Object.hasOwn(marks,unit)?'<span class="brandmark unitbrand '+marks[unit]+'" role="img" aria-label="2LF '+(unit==='Fishery'?'Aqua':unit)+'"></span>':'<strong>'+safe(unit)+'</strong>'}
-function unitTiles(units,clickable){return '<div class="unitstrip">'+units.map(unit=>{const label={BSF:'Black Soldier Fly',Fishery:'Fishery · Aqua',Store:'Shared operations',Piggery:'Livestock records'}[unit]||unit;const body=unitMark(unit)+'<small>'+safe(label)+'</small>';return clickable?'<button class="tile" data-farm-unit="'+safe(unit)+'">'+body+'</button>':'<div class="tile">'+body+'</div>'}).join('')+'</div>'}
-function farmFocus(){return '<section class="hero"><div><span class="eyebrow">CURRENT FARM FOCUS</span><h2>Black Soldier Fly</h2></div><div class="focusmark">'+unitMark('BSF')+'</div></section>'}
-
+const businessUnits=['BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
+let business={name:'2LF Integrated Farms',images:{},revision:1};
+const validImage=value=>typeof value==='string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value);
+function applyBrand(settings){
+ business=settings;
+ document.title=settings.name+' · Farm operations';
+ document.querySelectorAll('[data-business]').forEach(el=>el.textContent=settings.name);
+ const logo=document.querySelector('#businessLogo');
+ logo.hidden=!validImage(settings.images.logo);
+ if(logo.hidden)logo.removeAttribute('src');else logo.src=settings.images.logo;
+ document.querySelector('[rel="apple-touch-icon"]').href=logo.hidden?'/farm-icon-192.png':settings.images.logo;
+}
+async function loadBrand(){
+ try{applyBrand(await api('brand'))}catch{applyBrand(business)}
+}
+function unitMark(unit){
+ const image=business.images[unit];
+ return (validImage(image)?'<img class="unit-photo" alt="" src="'+image+'">':'')+'<strong>'+safe(unit)+'</strong>';
+}
+function unitTiles(units,clickable){
+ return '<div class="unitstrip">'+units.map(unit=>{
+  const label={BSF:'Black Soldier Fly',Poultry:'Flock records',Fishery:'Pond records',Store:'Shared supplies',Agriculture:'Crop records',Piggery:'Herd records'}[unit]||'';
+  const tag=clickable?'button':'div';
+  return '<'+tag+' class="tile" data-farm-unit="'+safe(unit)+'">'+unitMark(unit)+'<small>'+label+'</small></'+tag+'>';
+ }).join('')+'</div>';
+}
+function farmFocus(){
+ const cover=business.images.cover;
+ return '<section class="hero business-hero">'+(validImage(cover)?'<img class="cover-photo" src="'+cover+'" alt="">':'')+'<div><span class="eyebrow">FARM OPERATIONS</span><h2>'+safe(business.name)+'</h2><p>Production, stock and finances</p></div></section>';
+}
+async function prepareImage(file,slot){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12000000)throw Error('Choose a JPG, PNG or WebP image under 12 MB.');
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  img.src=url;await img.decode();
+  const canvas=document.createElement('canvas');
+  let scale=Math.min(1,(slot==='cover'?1440:640)/Math.max(img.width,img.height));
+  for(let i=0;i<10;i++){
+   canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   const data=canvas.toDataURL('image/webp',.82);
+   if(data.length<=190000&&validImage(data))return data;
+   scale*=.75;
+  }
+  throw Error('This browser could not resize the image. Try a smaller file.');
+ }finally{URL.revokeObjectURL(url)}
+}
+function brandingEditor(content,save){
+ const draft=structuredClone(business);
+ content.innerHTML='<h2>Business branding</h2><p>Your name and photos appear on the sign-in page and in the farm workspace.</p><form><label>Business name<input name="businessName" maxlength="80" required></label><div class="brand-grid"></div><button type="submit">Save branding</button> <span role="status"></span></form>';
+ const form=content.querySelector('form'),status=form.querySelector('[role=status]'),grid=form.querySelector('.brand-grid');
+ form.elements.businessName.value=draft.name;
+ let busy=0;
+ for(const slot of ['logo','cover',...businessUnits]){
+  const label=slot==='logo'?'Business logo':slot==='cover'?'Cover photo':slot+' photo';
+  const card=document.createElement('section');card.className='upload-card';
+  card.innerHTML='<label>'+label+'<input type="file" accept="image/png,image/jpeg,image/webp"></label><img alt=""><button type="button">Remove</button>';
+  grid.append(card);
+  const input=card.querySelector('input'),pic=card.querySelector('img'),remove=card.querySelector('button');
+  function refresh(){pic.hidden=remove.hidden=!draft.images[slot];if(pic.hidden)pic.removeAttribute('src');else pic.src=draft.images[slot]}
+  refresh();
+  remove.onclick=()=>{delete draft.images[slot];input.value='';refresh()};
+  input.onchange=async()=>{
+   if(!input.files.length)return;
+   busy++;input.disabled=true;remove.disabled=true;form.querySelector('[type=submit]').disabled=true;
+   try{draft.images[slot]=await prepareImage(input.files[0],slot);refresh();status.textContent='Ready to save.'}catch(e){status.textContent=e.message}finally{busy--;input.disabled=false;remove.disabled=false;form.querySelector('[type=submit]').disabled=busy>0}
+  };
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();draft.name=form.elements.businessName.value.trim();
+  if(busy||!draft.name){status.textContent='Enter a business name.';return}
+  const fields=[...form.querySelectorAll('button,input')];fields.forEach(el=>el.disabled=true);
+  try{const saved=await save(draft);applyBrand(saved);draft.revision=saved.revision;status.textContent='Branding saved.'}catch(e){status.textContent=e.message}finally{fields.forEach(el=>el.disabled=false)}
+ };
+}
 function farmIcon(key){
  const paths={
   overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -12,7 +83,7 @@ function farmIcon(key){
   reports:'M3 3v18h18 M7 17v-5 M12 17V8 M17 17V5',
   team:'M15 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M4 21v-2a8 8 0 0 1 16 0v2',
   history:'M4 10a8 8 0 1 1 1 8 M3 4v6h6 M12 7v6l4 2',
-  entry:'M4 20l4-1L20 7l-3-3L5 16z'
+  branding:'M3 5h18v14H3z M4 17l5-5 4 3 3-4 5 6',entry:'M4 20l4-1L20 7l-3-3L5 16z'
  };
  return '<svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
 }
