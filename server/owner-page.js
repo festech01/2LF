@@ -2,7 +2,7 @@ module.exports=async function openOffice(){
  let tab='overview',from='',to='',unit='',data,editing=null,member=null,issuedAccess=null;
  const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n||0);
  const selected=()=>data.records.filter(r=>(!from||r.farm_date>=from)&&(!to||r.farm_date<=to)&&(!unit||r.unit_code===unit));
- const labels={overview:'Overview',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity'};
+ const labels={overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity'};
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
  async function load(){try{data=await api('data');render()}catch(e){msg.textContent=e.message}}
@@ -11,6 +11,7 @@ module.exports=async function openOffice(){
   view.innerHTML='<section class="panel office-heading"><span class="eyebrow">COMPANY OWNER</span><h1>Farm office</h1><nav>'+Object.entries(labels).map(([k,v])=>'<button aria-current="'+(tab===k?'page':'false')+'" data-tab="'+k+'">'+v+'</button>').join('')+'</nav></section><section class="panel" id="officeContent"></section>';
   const content=document.querySelector('#officeContent');
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;editing=null;member=null;issuedAccess=null;msg.textContent='';if(tab==='entry'){entry();const back=document.createElement('button');back.textContent='Return to farm office';back.onclick=()=>{tab='ledger';load()};view.prepend(back);return}render()});
+  if(tab==='bsf'||tab==='poultry'){productionPanel(content,tab);return}
   if(tab==='overview'){
    const rows=data.records.filter(r=>!r.voided&&r.farm_date.slice(0,7)===today().slice(0,7));
    const total=(list,kind)=>list.reduce((n,r)=>n+(r.kind===kind?Number(r.amount_ngn):0),0);

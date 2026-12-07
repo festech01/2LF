@@ -19,6 +19,12 @@ module.exports=async function(req,res){
   async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={},authMode=false}={}){
    const response=await fetch(new URL(path,base),{method,headers:{apikey:apiKey,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});
    if(!response.ok){
+    if(method==='POST'&&/^\/rest\/v1\/(bsf_stage_log|poultry_day_log)$/.test(path)){
+     const problem=await response.json().catch(()=>({}));
+     if(problem.code==='23505')fail(409,'This batch code or flock day has already been recorded.');
+     if(problem.code==='P0001')fail(400,problem.message);
+     if(problem.code==='23514')fail(400,'Check quantities, dates and the flock balance.');
+    }
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
     if(path.startsWith('/functions/v1/farm-worker-invite')){
      if(response.status===409)fail(409,data?.mode==='create-code'?'This email already has an account. Use another email or reset an existing worker code.':'Worker email is already registered or cannot be invited.');
@@ -63,6 +69,17 @@ module.exports=async function(req,res){
    if(!units.includes(body.unit_code))fail(403,'Unit access denied.');
    if(typeof body.receipt==='string'&&body.receipt.length>650000)fail(400,'Choose a smaller receipt image.');
    await call('/rest/v1/rpc/submit_farm_activity',{method:'POST',data:{p:body}});return res.json({ok:true});
+  }
+  if(action==='bsfLog'||action==='poultryLog'){
+   const bsf=action==='bsfLog',table=bsf?'bsf_stage_log':'poultry_day_log';
+   if(!units.includes(bsf?'BSF':'Poultry'))fail(403,'Unit access denied.');
+   if(method==='GET')return res.json(await rows(table+'?order=farm_date.desc,created_at.desc,id'));
+   const keys=bsf?['stage','source_id','batch','weight','unit','insect_count']:['flock','opening','added','departed','deaths','hens','eggs'];
+   const entry=Object.fromEntries(['id','farm_date','notes',...keys].map(k=>[k,body[k]]));
+   if(!/^[a-f0-9-]{36}$/i.test(entry.id||''))fail(400,'Invalid entry ID.');
+   const existing=await call('/rest/v1/'+table+'?id=eq.'+entry.id+'&select=worker');
+   if(existing[0]?.worker===user.id)return res.json({ok:true});
+   await call('/rest/v1/'+table,{method:'POST',data:entry});return res.json({ok:true});
   }
   if(action==='batches'&&method==='GET')return res.json(await call('/rest/v1/bsf_batches?select=code,started_on,notes&order=started_on.desc,code'));
   if(action==='parse'&&method==='POST'){
