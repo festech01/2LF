@@ -20,7 +20,7 @@ function submit(form,fn){
 }
 function login(){
  account=null;sessionStorage.removeItem('2lf-entry-context');exit.hidden=true;history.replaceState(null,'',location.pathname);
- view.innerHTML='<section class="panel login"><span class="eyebrow">2LF INTEGRATED FARMS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Email &amp; password</button><button type="button" id="modeCode" aria-pressed="false">Worker access code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
+ view.innerHTML='<section class="panel login"><span class="eyebrow">ACCOUNT ACCESS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Password</button><button type="button" id="modeCode" aria-pressed="false">Worker code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
  const signIn=view.firstElementChild;const frame=document.createElement('div');frame.className='loginframe';frame.innerHTML='<div>'+farmFocus()+unitTiles(['BSF','Poultry','Fishery','Piggery','Agriculture','Store'],false)+'</div>';frame.append(signIn);view.append(frame);
  const form=view.querySelector('#loginForm'),field=form.querySelector('#passwordField');
  const pass=form.elements.namedItem('password'),send=form.querySelector('button[type=submit]');
@@ -55,7 +55,7 @@ function entry(){
  const shortcuts=document.createElement('nav');shortcuts.className='production-links';
  for(const [unit,key,label] of [['BSF','bsf','BSF production'],['Poultry','poultry','Poultry flocks']]){
   if(!account.units.includes(unit))continue;
-  const button=document.createElement('button');button.textContent=label;
+  const button=document.createElement('button');button.innerHTML=farmIcon(key)+safe(label);
   button.onclick=()=>{view.innerHTML='<button id="returnDaily">Back to daily record</button><section class="panel" id="unitLog"></section>';view.querySelector('#returnDaily').onclick=entry;productionPanel(view.querySelector('#unitLog'),key)};shortcuts.append(button);
  }
  view.prepend(shortcuts);

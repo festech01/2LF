@@ -8,9 +8,11 @@ module.exports=async function openOffice(){
  async function load(){try{data=await api('data');render()}catch(e){msg.textContent=e.message}}
  function render(){
   editing=editing&&data.records.find(x=>x.id===editing.id);
-  view.innerHTML='<section class="panel office-heading"><span class="eyebrow">COMPANY OWNER</span><h1>Farm office</h1><nav>'+Object.entries(labels).map(([k,v])=>'<button aria-current="'+(tab===k?'page':'false')+'" data-tab="'+k+'">'+v+'</button>').join('')+'</nav></section><section class="panel" id="officeContent"></section>';
+  view.innerHTML='<section class="panel office-heading"><span class="eyebrow">COMPANY OWNER</span><h1>Farm office</h1><nav aria-label="Owner workspace">'+Object.entries(labels).map(([k,v])=>'<button aria-current="'+(tab===k?'page':'false')+'" data-tab="'+k+'">'+farmIcon(k)+v+'</button>').join('')+'</nav></section><section class="panel" id="officeContent"></section>';
   const content=document.querySelector('#officeContent');
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;editing=null;member=null;issuedAccess=null;msg.textContent='';if(tab==='entry'){entry();const back=document.createElement('button');back.textContent='Return to farm office';back.onclick=()=>{tab='ledger';load()};view.prepend(back);return}render()});
+  const nav=view.querySelector('.office-heading nav'),active=nav.querySelector('[aria-current=page]');
+  if(active&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;editing=null;member=null;issuedAccess=null;msg.textContent='';if(tab==='entry'){entry();const back=document.createElement('button');back.textContent='Return to farm office';back.onclick=()=>{tab='overview';load()};view.prepend(back);return}render()});
   if(tab==='bsf'||tab==='poultry'){productionPanel(content,tab);return}
   if(tab==='overview'){
    const rows=data.records.filter(r=>!r.voided&&r.farm_date.slice(0,7)===today().slice(0,7));
