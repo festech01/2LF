@@ -83,7 +83,7 @@ function farmIcon(key){
   reports:'M3 3v18h18 M7 17v-5 M12 17V8 M17 17V5',
   team:'M15 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M4 21v-2a8 8 0 0 1 16 0v2',
   history:'M4 10a8 8 0 1 1 1 8 M3 4v6h6 M12 7v6l4 2',
-  branding:'M3 5h18v14H3z M4 17l5-5 4 3 3-4 5 6',entry:'M4 20l4-1L20 7l-3-3L5 16z'
+  reconcile:'M3 7l9-4 9 4H3z M5 20h14 M7 10v7 M12 10v7 M17 10v7',branding:'M3 5h18v14H3z M4 17l5-5 4 3 3-4 5 6',entry:'M4 20l4-1L20 7l-3-3L5 16z'
  };
  return '<svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
 }

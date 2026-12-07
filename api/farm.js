@@ -25,6 +25,7 @@ module.exports=async function(req,res){
      if(problem.code==='P0001')fail(400,problem.message);
      if(problem.code==='23514')fail(400,'Check quantities, dates and the flock balance.');
     }
+    if(path==='/rest/v1/rpc/save_reconciliation'&&(await response.clone().json().catch(()=>({}))).code==='40001')fail(409,'The ledger or worksheet changed. Reopen this month and review the latest figures.');
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
     if(path.startsWith('/functions/v1/farm-worker-invite')){
      if(response.status===409)fail(409,data?.mode==='create-code'?'This email already has an account. Use another email or reset an existing worker code.':'Worker email is already registered or cannot be invited.');
@@ -96,6 +97,21 @@ module.exports=async function(req,res){
    return res.json(await intelligence.parse(body.note,units,body.date));
   }
   if(!owner)fail(403,'Owner access required.');
+  if(action==='reconciliation'){
+   const month=method==='GET'?req.query.month:body.month;
+   if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))fail(400,'Choose a reporting month.');
+   const start=month+'-01';
+   if(method==='POST'){
+    const revision=await call('/rest/v1/rpc/save_reconciliation',{method:'POST',data:{p_month:start,p_revision:body.revision,p_sheet:body.sheet}});
+    return res.json({revision});
+   }
+   const end=new Date(start+'T00:00:00Z');end.setUTCMonth(end.getUTCMonth()+1);
+   const [records,saved]=await Promise.all([
+    rows('farm_records?select=id,revision,farm_date,item,unit_code,kind,amount_ngn&voided=eq.false&kind=in.(sale,expense)&farm_date=gte.'+start+'&farm_date=lt.'+end.toISOString().slice(0,10)+'&order=farm_date,id'),
+    call('/rest/v1/reconciliation_reviews?select=revision,worksheet,saved_at&month_start=eq.'+start+'&order=revision.desc&limit=1')
+   ]);
+   return res.json({records,saved:saved[0]||null});
+  }
   if(action==='saveBrand'&&method==='POST'){
    const {name,images,revision}=body;
    const slots=['logo','cover','BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
