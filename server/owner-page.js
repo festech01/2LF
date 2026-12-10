@@ -2,10 +2,10 @@ module.exports=async function openOffice(){
  let tab='overview',from='',to='',unit='',worker='',data,editing=null,member=null,issuedAccess=null;
  const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n||0);
  const selected=()=>data.records.filter(r=>(!from||r.farm_date>=from)&&(!to||r.farm_date<=to)&&(!unit||r.unit_code===unit)&&(!worker||r.submitted_by===worker));
- const labels={overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash'};
+ const labels={overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash',trainees:'Trainee companies'};
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
- const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['team','history','branding']]];
+ const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['team','trainees','history','branding']]];
  let generation=0;
  function go(next,push=true){
   if(!Object.hasOwn(labels,next))next='overview';
@@ -25,12 +25,13 @@ module.exports=async function openOffice(){
  }
  async function load(){
   const n=++generation,content=shell();
-  if(['bsf','poultry','branding','entry','reconcile'].includes(tab)){render(content);return}
+  if(['bsf','poultry','branding','entry','reconcile','trainees'].includes(tab)){render(content);return}
   content.innerHTML='<p role="status">Loading '+safe(labels[tab])+'…</p>';
   try{const result=await api('data&section='+tab);if(n!==generation||!content.isConnected)return;data=result;render(content)}
   catch(e){if(content.isConnected){content.textContent=e.message;const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=load;content.append(retry)}}
  }
  function render(content=shell()){
+  if(tab==='trainees'){traineePanel(content);return}
   if(tab==='reconcile'){openReconciliation(content);return}
   if(tab==='branding'){brandReady.then(()=>{if(content.isConnected)brandingEditor(content,draft=>api('saveBrand',draft))});return}
   if(tab==='entry'){entry(content);return}
@@ -147,6 +148,22 @@ module.exports=async function openOffice(){
     let retryId=null,lastPayload='';
     submit(move,async d=>{const x=stock[Number(d.stock)],payload={farm_date:today(),source:x.unit_code,destination:d.destination,item:x.item,uom:x.uom,quantity:d.quantity};if(JSON.stringify(payload)!==lastPayload){retryId=crypto.randomUUID();lastPayload=JSON.stringify(payload)}await api('transfer',{id:retryId,...payload});await operations(c);msg.textContent='Transfer recorded.'});
    }
+  }catch(e){c.textContent=e.message}
+ }
+ async function traineePanel(c){
+  c.textContent='Loading trainee companies…';
+  try{
+   const trainees=await api('trainees');
+   function draw(selected){
+    c.innerHTML='<h1>Trainee companies</h1><p>Register a company for onboarding. Its trial or complimentary term starts when its private workspace is activated.</p><form><h2>'+(selected?'Edit registration':'Register a trainee')+'</h2><label>Company name<input name="business_name" maxlength="120" required></label><label>Owner email<input type="email" name="email" maxlength="254" required></label><div class="row"><label>Access type<select name="access_kind"><option>Trial</option><option>Complimentary</option></select></label><label>Duration in days<input type="number" min="1" max="3650" step="1" name="access_days" required></label></div><button type="submit">Save registration</button></form><h2>Awaiting workspace setup</h2><div class="trainee-list"></div>';
+    const form=c.querySelector('form');
+    if(selected)for(const key of ['email','business_name','access_kind','access_days'])form.elements[key].value=selected[key];
+    const list=c.querySelector('.trainee-list');
+    if(!trainees.length)list.textContent='No trainees registered yet.';
+    for(const t of trainees){const row=document.createElement('article');row.className='entry';row.innerHTML='<b>'+safe(t.business_name)+'</b><small>'+safe(t.email)+' · '+safe(t.access_kind)+' · '+t.access_days+' days</small>';const b=document.createElement('button');b.textContent='Edit';b.onclick=()=>draw(t);row.append(b);list.append(row)}
+    submit(form,async values=>{await api('trainees',{...values,id:selected?.id,revision:selected?.revision});await traineePanel(c);msg.textContent='Registration saved.'});
+   }
+   draw(null);
   }catch(e){c.textContent=e.message}
  }
  function reports(c){

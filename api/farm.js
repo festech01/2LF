@@ -97,6 +97,18 @@ module.exports=async function(req,res){
    return res.json(await intelligence.parse(body.note,units,body.date));
   }
   if(!owner)fail(403,'Owner access required.');
+  if(action==='trainees'){
+   if(method==='GET')return res.json(await rows('trainee_intake?order=created_at.desc,id'));
+   const email=String(body.email||'').trim().toLowerCase(),businessName=String(body.business_name||'').trim(),days=Number(body.access_days);
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!businessName||businessName.length>120||!Number.isInteger(days)||days<1||days>3650||!['Trial','Complimentary'].includes(body.access_kind))fail(400,'Enter a valid email, company and access duration.');
+   const data={email,business_name:businessName,access_days:days,access_kind:body.access_kind};
+   if(body.id){
+    if(!/^[a-f0-9-]{36}$/i.test(body.id)||!Number.isSafeInteger(body.revision))fail(400,'Invalid trainee record.');
+    const changed=await call('/rest/v1/trainee_intake?id=eq.'+body.id+'&revision=eq.'+body.revision,{method:'PATCH',data:{...data,revision:body.revision+1},headers:{Prefer:'return=representation'}});
+    if(!changed.length)fail(409,'This trainee was edited elsewhere. Reopen the page before saving.');
+   }else await call('/rest/v1/trainee_intake',{method:'POST',data});
+   return res.json({ok:true});
+  }
   if(action==='reconciliation'){
    const month=method==='GET'?req.query.month:body.month;
    if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))fail(400,'Choose a reporting month.');
