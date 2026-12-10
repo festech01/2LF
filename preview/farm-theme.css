@@ -1,0 +1,72 @@
+/* 2LF design layer. Visual only: colours, type, motion, loading state.
+   Loaded AFTER farm-style.css. No layout, class, id or script is changed.
+   To undo everything, remove the one <link> to this file from index.html. */
+@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:400 700;font-display:swap;src:url("/fonts/bricolage-grotesque.woff2") format("woff2")}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url("/fonts/dm-sans.woff2") format("woff2")}
+
+/* 1. Colour: leaf green accent replaces gold everywhere it is used as a variable */
+:root{
+ --gold:#9be3a3;
+ --muted:#bcd3c3;
+ --edge:rgba(190,240,200,.22);
+ --glass:linear-gradient(145deg,rgba(38,72,56,.93),rgba(20,46,38,.93));
+ --shadow:0 14px 34px #02150e40,inset 0 1px 0 #e7ffe612;
+ font-family:"DM Sans","Inter",system-ui,sans-serif;
+}
+body:before{
+ background:radial-gradient(ellipse at 8% 15%,#2f6a4b 0,transparent 43%),radial-gradient(ellipse at 88% 66%,#235447 0,transparent 45%),radial-gradient(ellipse at 38% 90%,#2c5a3e 0,transparent 43%),#0b251f;
+}
+
+/* 2. Type: clearer headings, same sizes */
+h1,h2{font-family:"Bricolage Grotesque",Georgia,serif;font-weight:700;letter-spacing:-.03em}
+.tile strong,.mast strong{font-family:"Bricolage Grotesque",Georgia,serif}
+.hero h2{color:#f3fbef}
+
+/* 3. Buttons: one clear primary style in leaf green */
+button{
+ color:#0c2616;border-color:#b6f0bd99;
+ background:linear-gradient(120deg,#9ae6a2,#52b861);
+}
+@media(hover:hover){button:enabled:hover{box-shadow:0 4px 18px #7fd68a38}}
+button[aria-busy="true"]{animation:busyPulse 1s ease-in-out infinite}
+@keyframes busyPulse{50%{opacity:.72}}
+
+/* 4. Replace remaining gold details */
+.card strong{color:#c5f2ca}
+.fill{background:linear-gradient(90deg,#6fbf7c,#b5ecbb);transform-origin:left;animation:growBar 1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes growBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.finance-sidebar nav small{color:#b7d6bc}
+.production-form [role=status]{color:#c9efcd}
+.trend-pair i:last-child,.trend-legend i:last-of-type{background:#e39a7b}
+.hero{background:linear-gradient(115deg,#173e31e8,#2f7a47b8 72%,#4a9a62a0)}
+.hero::after{background:repeating-radial-gradient(ellipse at center,transparent 0 13px,#cdeed42b 14px,transparent 15px 23px)}
+
+/* 5. Calmer motion: stop the endless floating logo, add one gentle staggered entrance */
+.focusmark{animation:none}
+.kpis>.card,.unitstrip>.tile{animation:reveal .5s ease-out both}
+.kpis>.card:nth-child(2),.unitstrip>.tile:nth-child(2){animation-delay:.06s}
+.kpis>.card:nth-child(3),.unitstrip>.tile:nth-child(3){animation-delay:.12s}
+.kpis>.card:nth-child(4),.unitstrip>.tile:nth-child(4){animation-delay:.18s}
+.kpis>.card:nth-child(5),.unitstrip>.tile:nth-child(5){animation-delay:.24s}
+.kpis>.card:nth-child(n+6),.unitstrip>.tile:nth-child(n+6){animation-delay:.3s}
+#message:not(:empty){animation:reveal .3s ease-out}
+input,select,textarea{transition:border-color .18s,box-shadow .18s}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px #9be3a326}
+
+/* 6. Loading state: your morphing infinity loader, shown wherever the app says
+      "Opening your workspace…" or "Opening finance workspace…" (text stays in place) */
+section.panel[role="status"]{
+ display:grid;justify-items:center;gap:10px;text-align:center;padding-block:clamp(36px,8vw,72px);color:var(--muted);
+}
+section.panel[role="status"]::before{
+ content:"";display:block;width:104px;height:104px;
+ background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239be3a3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M 12 8 C 14.21 8 16 9.79 16 12 C 16 14.21 14.21 16 12 16 C 9.79 16 8 14.21 8 12 C 8 9.79 9.79 8 12 8 Z'%3E%3Canimate attributeName='d' dur='5s' repeatCount='indefinite' calcMode='spline' keyTimes='0;0.25;0.5;0.75;1' keySplines='0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1' values='M 12 8 C 14.21 8 16 9.79 16 12 C 16 14.21 14.21 16 12 16 C 9.79 16 8 14.21 8 12 C 8 9.79 9.79 8 12 8 Z;M 12 12 C 14 8.5 19 8.5 19 12 C 19 15.5 14 15.5 12 12 C 10 8.5 5 8.5 5 12 C 5 15.5 10 15.5 12 12 Z;M 12 16 C 14.21 16 16 14.21 16 12 C 16 9.79 14.21 8 12 8 C 9.79 8 8 9.79 8 12 C 8 14.21 9.79 16 12 16 Z;M 12 12 C 14 8.5 19 8.5 19 12 C 19 15.5 14 15.5 12 12 C 10 8.5 5 8.5 5 12 C 5 15.5 10 15.5 12 12 Z;M 12 8 C 14.21 8 16 9.79 16 12 C 16 14.21 14.21 16 12 16 C 9.79 16 8 14.21 8 12 C 8 9.79 9.79 8 12 8 Z'/%3E%3C/path%3E%3C/svg%3E");
+}
+
+/* 7. Reduced motion: still circle instead of the morph, and no pulses */
+@media(prefers-reduced-motion:reduce){
+ section.panel[role="status"]::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239be3a3' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3C/svg%3E");
+ }
+ button[aria-busy="true"]{animation:none}
+}
