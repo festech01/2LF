@@ -69,6 +69,17 @@ async function productionPanel(root,key){
    };
   }
   m.onchange=()=>{if(m.value){month=m.value;results()}};f.onchange=()=>{filter=f.value;results()};
+  if(bsf){
+   const open=document.createElement('button');open.type='button';open.textContent='Learning guide';
+   open.onclick=()=>{
+    const guide=document.createElement('dialog');guide.className='bsf-guide';guide.setAttribute('aria-label','BSF learning guide');
+    const close=document.createElement('button');close.textContent='← Back to BSF records';close.onclick=()=>guide.close();
+    const page=document.createElement('iframe');page.title='Black soldier fly life cycle and larval anatomy';page.src='/learning/bsf.html';
+    guide.append(close,page);root.append(guide);
+    guide.addEventListener('close',()=>{guide.remove();open.focus()},{once:true});guide.showModal();
+   };
+   root.querySelector('.production-head').append(open);
+  }
   root.querySelector('#newProduction').onclick=()=>{entryOpen=!entryOpen;draw()};results();
   if(entryOpen)form(root.querySelector('#productionForm'));
  }
