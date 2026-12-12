@@ -13,7 +13,7 @@ module.exports=async function(req,res){
   const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
   const setCookie=(token,age)=>res.setHeader('Set-Cookie',cookieName+'='+token+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age);
   if(action==='logout'&&method==='POST'){setCookie('',0);return res.json({ok:true})}
-  if(!['signin','exchange','password','brand','manifest'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
+  if(!['signin','exchange','password','brand','manifest','publicNews'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
   const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
   if(!base||!key)fail(503,'Farm account sign-in is awaiting setup.');
   async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={},authMode=false}={}){
@@ -26,6 +26,10 @@ module.exports=async function(req,res){
      if(problem.code==='23514')fail(400,'Check quantities, dates and the flock balance.');
     }
     if(path==='/rest/v1/rpc/save_reconciliation'&&(await response.clone().json().catch(()=>({}))).code==='40001')fail(409,'The ledger or worksheet changed. Reopen this month and review the latest figures.');
+    if(path.endsWith('/rpc/create_farm_section')){
+     if(response.status===409)fail(409,'A section with this name already exists.');
+     if(response.status===400)fail(400,'Use 2 to 48 characters and start with a letter.');
+    }
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
     if(path.startsWith('/functions/v1/farm-worker-invite')){
      if(response.status===409)fail(409,data?.mode==='create-code'?'This email already has an account. Use another email or reset an existing worker code.':'Worker email is already registered or cannot be invited.');
@@ -40,6 +44,24 @@ module.exports=async function(req,res){
     fail(response.status,'Request could not be completed. Check your permissions and entries.');
    }
    const text=await response.text();return text?JSON.parse(text):null;
+  }
+  const notices='/rest/v1/farm_notices?';
+  const noticeFields='id,title,message,kind,audience,starts_on,ends_on,revision,published';
+  if(method==='GET'&&['publicNews','staffNews','manageNews'].includes(action)){
+   const publicOnly=action==='publicNews',manage=action==='manageNews';
+   const credentials=publicOnly?{token:''}:{};
+   if(manage&&!await call('/rest/v1/rpc/is_company_owner',{method:'POST',data:{}}))fail(403,'Owner access required.');
+   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos'}).format(new Date());
+   const active='published=eq.true&starts_on=lte.'+day+'&or=(ends_on.is.null,ends_on.gte.'+day+')&';
+   const path=notices+(manage?'':active)+(publicOnly?'audience=eq.Public&':'');
+   if(req.query.image){
+    if(!/^[a-f0-9-]{36}$/i.test(req.query.image))fail(400,'Invalid image.');
+    const [post]=await call(path+'select=image&id=eq.'+req.query.image,credentials);
+    if(!post?.image)fail(404,'Image unavailable.');
+    res.setHeader('Content-Type','image/webp');
+    return res.end(Buffer.from(post.image.split(',')[1],'base64'));
+   }
+   return res.json(await call(path+'select='+noticeFields+',has_image&order=priority.desc,created_at.desc,id',credentials));
   }
   const brandPath='/rest/v1/workspace_brand?id=eq.1&select=name,images,revision';
   if(method==='GET' && ['brand','manifest'].includes(action)){
@@ -97,6 +119,29 @@ module.exports=async function(req,res){
    return res.json(await intelligence.parse(body.note,units,body.date));
   }
   if(!owner)fail(403,'Owner access required.');
+  if(action==='createSection'&&method==='POST'){
+   if(typeof body.name!=='string'||body.name.length>48)fail(400,'Enter a section name.');
+   const code=await call('/rest/v1/rpc/create_farm_section',{method:'POST',data:{p_name:body.name}});
+   return res.json({code});
+  }
+  if(action==='manageNews'&&method==='POST'){
+   const {id,revision,kind,audience,published,starts_on,ends_on,image}=body;
+   const title=String(body.title||'').trim(),message=String(body.message||'').trim();
+   if(!title||title.length>90||!message||message.length>1500||!['Important','Announcement','Advertisement'].includes(kind)
+      ||!['Public','Staff'].includes(audience)||typeof published!=='boolean'||!starts_on||ends_on&&ends_on<starts_on)
+     fail(400,'Check the announcement text, audience and dates.');
+   const data={title,message,kind,audience,published,starts_on,ends_on:ends_on||null};
+   if(image!==undefined){
+    if(image!==null&&(typeof image!=='string'||image.length>190000||!/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+=*$/.test(image)))fail(400,'Choose a valid picture.');
+    data.image=image;
+   }
+   if(id){
+    if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isSafeInteger(revision))fail(400,'Invalid post.');
+    const saved=await call(notices+'id=eq.'+id+'&revision=eq.'+revision+'&select=id',{method:'PATCH',data:{...data,revision:revision+1},headers:{Prefer:'return=representation'}});
+    if(!saved.length)fail(409,'Another device edited this post. Reopen Announcements to review it.');
+   }else await call('/rest/v1/farm_notices',{method:'POST',data});
+   return res.json({ok:true});
+  }
   if(action==='trainees'){
    if(method==='GET')return res.json(await rows('trainee_intake?order=created_at.desc,id'));
    const email=String(body.email||'').trim().toLowerCase(),businessName=String(body.business_name||'').trim(),days=Number(body.access_days);

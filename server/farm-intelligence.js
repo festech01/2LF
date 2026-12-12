@@ -9,7 +9,7 @@ exports.parse=async function(note,units,date){
  const d=JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,''));return d;
 };
 exports.report=async function(month,records,useAI){
- const units={};let revenue=0,expenses=0;
+ const units=Object.create(null);let revenue=0,expenses=0;
  for(const r of records){if(r.voided||r.farm_date.slice(0,7)!==month)continue;const u=units[r.unit_code]??={revenue:0,expenses:0};const n=Number(r.amount_ngn)||0;if(r.kind==='sale'){revenue+=n;u.revenue+=n}if(r.kind==='expense'){expenses+=n;u.expenses+=n}}
  const metrics={month,revenue,expenses,profit:revenue-expenses,units};
  const naira=n=>'₦'+n.toLocaleString('en-NG');let narrative='Recorded sales for '+month+' totalled '+naira(revenue)+'. Expenses were '+naira(expenses)+', giving a net result of '+naira(revenue-expenses)+'.';

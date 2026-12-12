@@ -75,6 +75,8 @@ function brandingEditor(content,save){
 }
 function farmIcon(key){
  const paths={
+  news:'M3 9h5l12-5v16L8 15H3z M8 9v6l2 6H6l-2-6',
+  sections:'M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 18h7 M17.5 14.5v7',
   overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   bsf:'M5 20Q4 6 21 3Q22 18 8 18 M3 22L16 9',
   poultry:'M19 15c0 4-3 6-7 6s-7-2-7-6S9 3 12 3s7 8 7 12z',

@@ -19,9 +19,9 @@ function submit(form,fn){
  };
 }
 function login(){
- account=null;sessionStorage.removeItem('2lf-entry-context');exit.hidden=true;history.replaceState(null,'',location.pathname);
- view.innerHTML='<section class="panel login"><span class="eyebrow">ACCOUNT ACCESS</span><h1>Farm sign-in</h1><p class="sub">Only registered farm owners and assigned workers can sign in.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Password</button><button type="button" id="modeCode" aria-pressed="false">Worker code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Use the password set for your existing farm account. New accounts must be activated by the farm owner.</p></section>';
- const signIn=view.firstElementChild;const frame=document.createElement('div');frame.className='loginframe';frame.innerHTML='<div>'+farmFocus()+unitTiles(['BSF','Poultry','Fishery','Piggery','Agriculture','Store'],false)+'</div>';frame.append(signIn);view.append(frame);
+ account=null;refreshNews(true);sessionStorage.removeItem('2lf-entry-context');exit.hidden=true;history.replaceState(null,'',location.pathname);
+ view.innerHTML='<section class="panel login"><span class="eyebrow">FARM WORKSPACE</span><h1>Welcome back</h1><p class="sub">Sign in with your registered farm account.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Password</button><button type="button" id="modeCode" aria-pressed="false">Worker code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">New here? Ask your farm owner for access.</p></section>';
+ const signIn=view.firstElementChild;const frame=document.createElement('div');frame.className='loginframe';frame.innerHTML=fieldGuide();frame.append(signIn);view.append(frame);
  const form=view.querySelector('#loginForm'),field=form.querySelector('#passwordField');
  const pass=form.elements.namedItem('password'),send=form.querySelector('button[type=submit]');
  let mode='password';
@@ -75,6 +75,7 @@ function workerPage(key,push=false){
  productionPanel(view.querySelector('#unitLog'),key);
 }
 async function showWorkspace(){
+ refreshNews(true);
  exit.hidden=false;msg.textContent='';if(!account.owner)sessionStorage.setItem('2lf-entry-context',JSON.stringify({id:account.id,name:account.name,units:account.units,owner:false,aiEnabled:false}));syncFarm().catch(e=>msg.textContent=e.message);
  if(account.owner){
   view.innerHTML='<section class="panel" role="status">Opening finance workspace…</section>';

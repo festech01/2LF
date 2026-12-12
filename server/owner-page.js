@@ -2,10 +2,10 @@ module.exports=async function openOffice(){
  let tab='overview',from='',to='',unit='',worker='',data,editing=null,member=null,issuedAccess=null;
  const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n||0);
  const selected=()=>data.records.filter(r=>(!from||r.farm_date>=from)&&(!to||r.farm_date<=to)&&(!unit||r.unit_code===unit)&&(!worker||r.submitted_by===worker));
- const labels={overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash',trainees:'Trainee companies'};
+ const labels={news:'Announcements',sections:'Farm sections',overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash',trainees:'Trainee companies'};
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
- const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['team','trainees','history','branding']]];
+ const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['sections','news','team','trainees','history','branding']]];
  let generation=0;
  function go(next,push=true){
   if(!Object.hasOwn(labels,next))next='overview';
@@ -25,12 +25,14 @@ module.exports=async function openOffice(){
  }
  async function load(){
   const n=++generation,content=shell();
-  if(['bsf','poultry','branding','entry','reconcile','trainees'].includes(tab)){render(content);return}
+  if(['news','sections','bsf','poultry','branding','entry','reconcile','trainees'].includes(tab)){render(content);return}
   content.innerHTML='<p role="status">Loading '+safe(labels[tab])+'…</p>';
   try{const result=await api('data&section='+tab);if(n!==generation||!content.isConnected)return;data=result;render(content)}
   catch(e){if(content.isConnected){content.textContent=e.message;const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=load;content.append(retry)}}
  }
  function render(content=shell()){
+  if(tab==='news'){newsEditor(content);return}
+  if(tab==='sections'){sectionEditor(content,go);return}
   if(tab==='trainees'){traineePanel(content);return}
   if(tab==='reconcile'){openReconciliation(content);return}
   if(tab==='branding'){brandReady.then(()=>{if(content.isConnected)brandingEditor(content,draft=>api('saveBrand',draft))});return}
