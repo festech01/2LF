@@ -6,6 +6,10 @@ module.exports=async function openOffice(){
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
  const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['sections','news','team','trainees','history','branding']]];
+ if(!account.platform){
+  delete labels.trainees;
+  for(const group of groups)group[1]=group[1].filter(key=>key!=='trainees');
+ }
  let generation=0;
  function go(next,push=true){
   if(!Object.hasOwn(labels,next))next='overview';
@@ -152,18 +156,74 @@ module.exports=async function openOffice(){
    }
   }catch(e){c.textContent=e.message}
  }
- async function traineePanel(c){
-  c.textContent='Loading trainee companies…';
+ async function traineePanel(c,notice=''){
+  c.textContent='Loading companies…';
   try{
    const trainees=await api('trainees');
    function draw(selected){
-    c.innerHTML='<h1>Trainee companies</h1><p>Register a company for onboarding. Its trial or complimentary term starts when its private workspace is activated.</p><form><h2>'+(selected?'Edit registration':'Register a trainee')+'</h2><label>Company name<input name="business_name" maxlength="120" required></label><label>Owner email<input type="email" name="email" maxlength="254" required></label><div class="row"><label>Access type<select name="access_kind"><option>Trial</option><option>Complimentary</option></select></label><label>Duration in days<input type="number" min="1" max="3650" step="1" name="access_days" required></label></div><button type="submit">Save registration</button></form><h2>Awaiting workspace setup</h2><div class="trainee-list"></div>';
+    c.innerHTML=`<h1>Training companies</h1>
+     <p>Each owner gets a separate business, staff list and ledger. Access starts on first sign-in.</p>
+     <p role="status" id="companyResult">${safe(notice)}</p>
+     <form><h2>${selected?'Edit access':'Invite a business owner'}</h2>
+     <label>Company name<input name="business_name" maxlength="120" required></label>
+     <label>Owner email<input type="email" name="email" maxlength="254" required ${selected?.owner_id?'readonly':''}></label>
+     <div class="row"><label>Access type<select name="access_kind"><option value="Complimentary">Premium training package</option><option>Trial</option></select></label>
+     <label>Total days from activation<input type="number" min="1" max="3650" step="1" name="access_days" required></label></div>
+     <button type="submit">${selected?.owner_id?'Save access':'Save and send invitation'}</button>
+     ${selected?'<button type="button">Cancel</button>':''}</form>
+     <h2>Registered companies</h2><div class="trainee-list"></div>`;
     const form=c.querySelector('form');
-    if(selected)for(const key of ['email','business_name','access_kind','access_days'])form.elements[key].value=selected[key];
+    if(selected){
+     for(const key of ['email','business_name','access_kind','access_days'])form.elements[key].value=selected[key];
+     form.querySelector('button[type=button]').onclick=()=>draw(null);
+    }
     const list=c.querySelector('.trainee-list');
-    if(!trainees.length)list.textContent='No trainees registered yet.';
-    for(const t of trainees){const row=document.createElement('article');row.className='entry';row.innerHTML='<b>'+safe(t.business_name)+'</b><small>'+safe(t.email)+' · '+safe(t.access_kind)+' · '+t.access_days+' days</small>';const b=document.createElement('button');b.textContent='Edit';b.onclick=()=>draw(t);row.append(b);list.append(row)}
-    submit(form,async values=>{await api('trainees',{...values,id:selected?.id,revision:selected?.revision});await traineePanel(c);msg.textContent='Registration saved.'});
+    if(!trainees.length)list.textContent='No companies registered yet.';
+    async function invite(t,manual){
+     return api('inviteCompany',{id:t.id,revision:t.revision,manual});
+    }
+    for(const t of trainees){
+     const row=document.createElement('article');
+     row.className='entry';
+     const status=t.owner_id?(Date.parse(t.expires_at)>Date.now()?'Active until ':'Expired ')+new Date(t.expires_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'}):'Awaiting activation';
+     row.innerHTML=`<b>${safe(t.business_name)}</b><small>${safe(t.email)} · ${t.access_kind==='Trial'?'Trial':'Premium'} · ${t.access_days} days</small>
+      <p>${safe(status)}</p><button>Edit</button>
+      ${t.owner_id?'':`<button data-send>${t.invited_at?'Resend invitation':'Send invitation'}</button> <button data-manual>Create private setup link</button>`}
+      <div role="status"></div>`;
+     list.append(row);
+     row.querySelector('button').onclick=()=>{draw(t);c.scrollIntoView()};
+     if(t.owner_id)continue;
+     const result=row.querySelector('[role=status]');
+     row.querySelectorAll('[data-send],[data-manual]').forEach(button=>button.onclick=async()=>{
+      const buttons=row.querySelectorAll('button');
+      buttons.forEach(b=>b.disabled=true);
+      result.textContent='Preparing invitation…';
+      try{
+       const response=await invite(t,button.hasAttribute('data-manual'));
+       if(response.link){
+        result.innerHTML='<p>Share only with this owner. A new link can replace an earlier invitation.</p><label>Private setup link<textarea readonly rows="3"></textarea></label><button>Copy link</button> <button>Hide</button>';
+        const field=result.querySelector('textarea');
+        field.value=response.link;
+        result.querySelector('button').onclick=async e=>{
+         try{await navigator.clipboard.writeText(field.value);e.target.textContent='Copied'}
+         catch{field.select();e.target.textContent='Select and copy manually'}
+        };
+        result.lastElementChild.onclick=()=>result.replaceChildren();
+       }else result.textContent='Email accepted for sending. Check the inbox and spam folder.';
+       row.querySelector('[data-send]').textContent='Resend invitation';
+      }catch(e){result.textContent=e.message}
+      finally{buttons.forEach(b=>b.disabled=false)}
+     });
+    }
+    submit(form,async values=>{
+     const saved=await api('trainees',{...values,id:selected?.id,revision:selected?.revision});
+     let status='Access updated.';
+     if(!saved.owner_id){
+      try{await invite(saved,false);status='Registration saved. Invitation accepted for sending to '+saved.email+'.'}
+      catch(e){status='Registration saved. '+e.message}
+     }
+     if(c.isConnected)await traineePanel(c,status);
+    });
    }
    draw(null);
   }catch(e){c.textContent=e.message}
@@ -176,7 +236,8 @@ module.exports=async function openOffice(){
  }
 
  function correct(c){const r=editing;c.innerHTML='<h2>Correct record</h2><form><label>Item<input name="item" required value="'+safe(r.item)+'"></label>'+[['quantity','Quantity',r.quantity],['unit_price_ngn','Price per unit (₦)',r.unit_price_ngn],['amount_ngn','Total (₦)',r.amount_ngn]].filter(x=>x[2]!=null).map(([k,label,v])=>'<label>'+label+'<input type="number" name="'+k+'" step="any" value="'+safe(v)+'" required></label>').join('')+'<label>Details<textarea name="note">'+safe(r.note)+'</textarea></label><label>Reason<textarea name="reason" required></textarea></label><button>Save correction</button></form>';submit(c.querySelector('form'),async d=>{await api('correct',{...d,id:r.id,revision:r.revision});editing=null;await load();msg.textContent='Correction saved.'})}
- history.replaceState({office:'overview',depth:0},'',location.pathname);
+ if(account.firstSetup)tab='branding';
+ history.replaceState({office:tab,depth:0},'',location.pathname);
  window.onpopstate=e=>{if(account?.owner)go(e.state?.office||'overview',false)};
  await load();
 };

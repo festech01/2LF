@@ -34,6 +34,30 @@ Deno.serve(async req=>{
    method:"POST",headers:userHeaders,body:"{}"
   });
   if(!owner.ok||await owner.json()!==true)return authError(403,"Company owner access required.");
+  if(mode==="business-email"||mode==="business-link"){
+   if(!uuid.test(data.id)||!Number.isSafeInteger(data.revision))return authError(400,"Invalid registration.");
+   const prepared=await fetch(new URL("/rest/v1/rpc/prepare_company_invite",base),{
+    method:"POST",headers:userHeaders,body:JSON.stringify({p_id:data.id,p_revision:data.revision})
+   });
+   if(!prepared.ok)return authError(403,"Platform owner required.");
+   const address=await prepared.json();
+   if(!address)return authError(409,"Refresh the list and use an email separate from staff accounts.");
+   const redirect="https://2lf.vercel.app/";
+   const manual=mode==="business-link";
+   const endpoint=manual?"/auth/v1/admin/generate_link":"/auth/v1/invite";
+   const response=await fetch(new URL(endpoint+"?redirect_to="+encodeURIComponent(redirect),base),{
+    method:"POST",headers:adminHeaders,body:JSON.stringify(manual?{type:"invite",email:address}:{email:address})
+   });
+   if(!response.ok){
+    if(response.status===429)return authError(429,"Too many invitations. Try again later.");
+    if(manual)return authError(409,"Unable to issue a new invitation. If this email already has an account, use Email link on the sign-in page.");
+    return authError(503,"Email delivery failed. Create a private setup link instead.");
+   }
+   if(!manual)return respond(200,{accepted:true});
+   const invitation=await response.json();
+   if(!invitation.hashed_token)return authError(502,"Setup link unavailable.");
+   return respond(200,{link:redirect+"#setup="+encodeURIComponent(invitation.hashed_token)});
+  }
   if(mode==="reset-code"){
    const id=data?.id;
    if(typeof id!=="string"||!uuid.test(id)||id===user.id)return authError(400,"Choose a registered worker.");
@@ -51,6 +75,26 @@ Deno.serve(async req=>{
   }
   const email=typeof data?.email==="string"?data.email.trim().toLowerCase():"";
   if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))return authError(400,"Enter a valid worker email address.");
+  const name=typeof data?.name==="string"?data.name.trim():"";
+  const units=data?.units;
+  if(!name||name.length>120||!Array.isArray(units)||units.length===0||units.length>20
+   ||units.some(unit=>typeof unit!=="string")||new Set(units).size!==units.length)
+    return authError(400,"Enter a worker name and select valid farm units.");
+  // Check assignments before creating an Auth user, reducing provisioning failures.
+  const options=await fetch(new URL("/rest/v1/farm_units?select=code",base),{headers:userHeaders});
+  if(!options.ok)return authError(503,"Unable to validate farm units.");
+  const permitted=new Set((await options.json()).map(x=>x.code));
+  if(units.some(unit=>!permitted.has(unit)))return authError(400,"Select only valid farm units.");
+  const available=await fetch(new URL("/rest/v1/rpc/worker_email_available",base),{
+   method:"POST",headers:adminHeaders,body:JSON.stringify({p_email:email})
+  });
+  if(!available.ok||await available.json()!==true)return authError(409,"Use a separate worker email.");
+  async function enrol(id){
+   const result=await fetch(new URL("/rest/v1/rpc/enrol_new_worker",base),{
+    method:"POST",headers:adminHeaders,body:JSON.stringify({p_owner:user.id,p_id:id,p_name:name,p_units:units,p_active:data.active!==false})
+   });
+   return result.ok;
+  }
   if(mode==="invite"){
    // Keep the original email-based invitation option.
    const invited=await fetch(new URL("/auth/v1/invite?redirect_to="+encodeURIComponent("https://2lf.vercel.app/"),base),{
@@ -63,19 +107,10 @@ Deno.serve(async req=>{
    }
    const person=await invited.json();
    if(typeof person?.id!=="string")return authError(502,"Invitation result was incomplete.");
+   if(!await enrol(person.id))return authError(409,"Could not assign this worker. Use a separate email from business owners.");
    return respond(200,{id:person.id});
   }
   if(mode!=="create-code")return authError(400,"Invalid worker access method.");
-  const name=typeof data?.name==="string"?data.name.trim():"";
-  const units=data?.units;
-  if(!name||name.length>120||!Array.isArray(units)||units.length===0||units.length>20
-   ||units.some(unit=>typeof unit!=="string")||new Set(units).size!==units.length)
-    return authError(400,"Enter a worker name and select valid farm units.");
-  // Check assignments before creating an Auth user, reducing provisioning failures.
-  const options=await fetch(new URL("/rest/v1/farm_units?select=code",base),{headers:userHeaders});
-  if(!options.ok)return authError(503,"Unable to validate farm units.");
-  const permitted=new Set((await options.json()).map(x=>x.code));
-  if(units.some(unit=>!permitted.has(unit)))return authError(400,"Select only valid farm units.");
   const code=newAccessCode();
   const created=await fetch(new URL("/auth/v1/admin/users",base),{
    method:"POST",headers:adminHeaders,
@@ -88,11 +123,7 @@ Deno.serve(async req=>{
   }
   const person=await created.json();
   if(typeof person?.id!=="string")return authError(502,"Worker account response is incomplete.");
-  const assigned=await fetch(new URL("/rest/v1/rpc/configure_worker",base),{
-   method:"POST",headers:userHeaders,
-   body:JSON.stringify({p_id:person.id,p_name:name,p_units:units,p_active:data.active!==false})
-  });
-  if(!assigned.ok)return authError(503,"The account was created but unit assignment failed. Contact the administrator; do not create a duplicate account.");
+  if(!await enrol(person.id))return authError(503,"The account was created but unit assignment failed. Contact the administrator; do not create a duplicate account.");
   return respond(200,{id:person.id,code});
  }catch{return authError(503,"Worker access service is temporarily unavailable.");}
 });

@@ -19,8 +19,8 @@ function submit(form,fn){
  };
 }
 function login(){
- account=null;refreshNews(true);sessionStorage.removeItem('2lf-entry-context');exit.hidden=true;history.replaceState(null,'',location.pathname);
- view.innerHTML='<section class="panel login"><span class="eyebrow">FARM WORKSPACE</span><h1>Welcome back</h1><p class="sub">Sign in with your registered farm account.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Password</button><button type="button" id="modeCode" aria-pressed="false">Worker code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">New here? Ask your farm owner for access.</p></section>';
+ account=null;loadBrand();refreshNews(true);sessionStorage.removeItem('2lf-entry-context');exit.hidden=true;history.replaceState(null,'',location.pathname);
+ view.innerHTML='<section class="panel login"><span class="eyebrow">FARM WORKSPACE</span><h1>Welcome back</h1><p class="sub">Sign in with your registered farm account.</p><div class="row" id="authModes"><button type="button" id="modePassword" aria-pressed="true">Password</button><button type="button" id="modeCode" aria-pressed="false">Worker code</button><button type="button" id="modeLink" aria-pressed="false">Email link</button></div><form id="loginForm"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label><label id="passwordField"><span id="credentialLabel">Password</span><input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in securely</button></form><p class="sub" id="authHint">Training package owners, open your invitation to set a password. Return here with your email and password.</p></section>';
  const signIn=view.firstElementChild;const frame=document.createElement('div');frame.className='loginframe';frame.innerHTML=fieldGuide();frame.append(signIn);view.append(frame);
  const form=view.querySelector('#loginForm'),field=form.querySelector('#passwordField');
  const pass=form.elements.namedItem('password'),send=form.querySelector('button[type=submit]');
@@ -75,6 +75,20 @@ function workerPage(key,push=false){
  productionPanel(view.querySelector('#unitLog'),key);
 }
 async function showWorkspace(){
+ await brandReady;
+ if(account.brand)applyBrand(account.brand);
+ if(account.needs_password){
+  exit.hidden=false;
+  view.innerHTML='<section class="panel login"><span class="eyebrow">COMPANY OWNER</span><h1>Set up your business</h1><p>'+safe(business.name)+'</p><form><label>Create a password<input type="password" name="password" minlength="10" maxlength="256" required autocomplete="new-password"></label><label>Confirm password<input type="password" name="confirm" required autocomplete="new-password"></label><p>Use at least 10 characters. Next, add your company name and logo.</p><button type="submit">Open my company</button></form></section>';
+  submit(view.querySelector('form'),async d=>{
+   if(d.password!==d.confirm)throw Error('Passwords must match.');
+   await api('setPassword',{password:d.password});
+   account.needs_password=false;
+   account.firstSetup=true;
+   await showWorkspace();
+  });
+  return;
+ }
  refreshNews(true);
  exit.hidden=false;msg.textContent='';if(!account.owner)sessionStorage.setItem('2lf-entry-context',JSON.stringify({id:account.id,name:account.name,units:account.units,owner:false,aiEnabled:false}));syncFarm().catch(e=>msg.textContent=e.message);
  if(account.owner){
@@ -92,6 +106,16 @@ const brandReady=loadBrand();
 async function boot(){
  const hash=new URLSearchParams(location.hash.slice(1)),token=hash.get('access_token');
  if(location.hash)history.replaceState(null,'',location.pathname);
+ if(hash.has('error')){await brandReady;login();msg.textContent='The email link was invalid or expired. Request a new link.';return}
+ if(hash.has('setup')){
+  await brandReady;
+  view.innerHTML='<section class="panel login"><span class="eyebrow">TRAINING PACKAGE</span><h1>Activate your company</h1><p>Open your private workspace to set your password and personalise your business.</p><form><button type="submit">Accept owner invitation</button></form></section>';
+  submit(view.querySelector('form'),async()=>{
+   account=await api('activate',{hash:hash.get('setup')});
+   await showWorkspace();
+  });
+  return;
+ }
  try{account=await api(token?'exchange':'session',token?{token}:undefined);await showWorkspace()}
  catch(e){await brandReady;if(!navigator.onLine&&!token){const saved=JSON.parse(sessionStorage.getItem('2lf-entry-context')||'null');if(saved?.id){account=saved;entry();msg.textContent='Offline entry. Saved records will sync when you reconnect.';return}}login();if(token||e.message!=='Sign in to continue.')msg.textContent=e.message}
 }
