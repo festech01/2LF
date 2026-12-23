@@ -1,0 +1,17 @@
+
+.dynamic-word{white-space:nowrap;color:#a6efaa;display:inline-block}
+.dynamic-word>span{display:inline-block}
+@media (prefers-reduced-motion:no-preference){
+ .dynamic-word>span{animation:letter-arrive .55s cubic-bezier(.18,.85,.3,1.3) calc(var(--i)*65ms) backwards,
+   sunlight 7s ease-in-out calc(1.4s + var(--i)*95ms) infinite}
+ @keyframes letter-arrive{from{transform:translateY(.32em);opacity:0}to{transform:none;opacity:1}}
+ @keyframes sunlight{0%,16%,100%{color:inherit;text-shadow:none}7%{color:#ffe59d;text-shadow:0 0 .34em #e6bd5e59}}
+}
+@media(display-mode:standalone){#installFarm{display:none}}
+#connection{width:min(1320px,calc(100% - 32px));margin:10px auto;padding:10px 16px;background:#473c23;color:#fff4cd;border:1px solid #d9bb79;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#connection button{flex:none}
+.topbar #businessLogo.app-symbol{height:44px;width:44px;border-radius:12px}
+@media(max-width:500px){.topbar #businessLogo.app-symbol{height:36px;width:36px}}
+
+nav strong .dynamic-word{color:#216543}
+@media(prefers-reduced-motion:no-preference){nav strong .dynamic-word>span{animation-name:letter-arrive}}

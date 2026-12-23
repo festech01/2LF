@@ -2,10 +2,64 @@ const view=document.querySelector('#view'),msg=document.querySelector('#message'
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let account;
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos'}).format(new Date());
-async function api(action,data){
- const r=await fetch('/api/farm?action='+action,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
- const result=(r.headers.get('content-type')||'').includes('application/json')?await r.json():{error:'Farm service is unavailable. Please try again.'};if(!r.ok){if(r.status===401&&account)login();throw Error(result.error||'Request failed.')}return result;
+const connection=document.querySelector('#connection');
+function connectionStatus(online){
+ connection.hidden=online;
+ if(!online)connection.querySelector('span').textContent=navigator.onLine
+  ?'Farm service unavailable. Retry when the connection returns.'
+  :'Offline. Daily entries saved here will sync when you reconnect.';
 }
+async function api(action,data){
+ let r;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),['brand','session'].includes(action)?10000:40000);
+ try{
+  r=await fetch('/api/farm?action='+action,{
+   method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+   headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined
+  });
+ }catch{
+  connectionStatus(false);
+  throw Object.assign(Error('Connection interrupted. Please retry.'),{temporary:true});
+ }finally{clearTimeout(timer)}
+ const json=(r.headers.get('content-type')||'').includes('application/json');
+ const result=json?await r.json():{};
+ if(!json||r.status>=500){
+  connectionStatus(false);
+  throw Object.assign(Error(result.error||'Farm service is temporarily unavailable.'),{temporary:true});
+ }
+ if(!r.ok){
+  if(r.status===401&&account)login();
+  throw Error(result.error||'Request failed.');
+ }
+ return result;
+}
+let reconnecting=false;
+async function reconnect(){
+ if(reconnecting)return;
+ reconnecting=true;
+ const button=connection.querySelector('button');
+ button.disabled=true;
+ try{
+  const settings=await api('brand');
+  connectionStatus(true);
+  if(account?.id){
+   await syncFarm();
+  }else{
+   applyBrand(settings);
+   const fieldbook=view.querySelector('.fieldbook');
+   if(fieldbook)fieldbook.outerHTML=fieldGuide();
+  }
+ }catch(e){msg.textContent=e.message}
+ finally{reconnecting=false;button.disabled=false}
+}
+connection.querySelector('button').onclick=reconnect;
+window.addEventListener('online',reconnect);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!connection.hidden&&navigator.onLine)reconnect();
+});
+window.addEventListener('offline',()=>connectionStatus(false));
+if(!navigator.onLine)connectionStatus(false);
 function submit(form,fn){
  form.onsubmit=async e=>{
   e.preventDefault();
@@ -63,7 +117,7 @@ function entry(view=document.querySelector("#view")){
  const f=view.querySelector('form'),a=f.elements,financial=()=>['expense','sale'].includes(a.kind.value),price=bindPricing(f,financial);
  a.priceUom.querySelector('option[value="service"]')?.remove();for(const option of [...a.priceUom.options])if(option.value==='service')option.remove();
  function fields(){a.value.value='';price();document.querySelector('#valueLabel').textContent=financial()?'Total amount (₦)':'Quantity';a.value.step=a.kind.value==='mortality'?'1':financial()?'.01':'.001';a.value.min=a.value.step;document.querySelector('#measure').hidden=financial();a.uom.innerHTML=(a.kind.value==='mortality'?['head']:['kg','g','bag','tray','egg','head','piece','litre']).map(x=>'<option>'+x+'</option>').join('')}
- fields();wireExtras(f);a.kind.onchange=fields;const id=crypto.randomUUID();submit(f,async d=>{const fin=financial(),p=priceData(d);const result=await submitActivity({receipt:await receiptData(a.receipt.files[0]),batch_code:d.batch_code||null,client_entry_id:id,farm_date:d.farm_date,unit_code:d.unit_code,kind:d.kind,item:d.item.trim(),note:d.note,supplier:d.supplier,amount_ngn:fin?Number(d.value):null,quantity:fin?p.priceQty:Number(d.value),uom:fin?p.priceUom:d.uom,unit_price_ngn:fin?p.unitPrice:null});entry(view);msg.textContent='Record submitted.'});
+ fields();wireExtras(f);a.kind.onchange=fields;const id=crypto.randomUUID();submit(f,async d=>{const fin=financial(),p=priceData(d);const result=await submitActivity({receipt:await receiptData(a.receipt.files[0]),batch_code:d.batch_code||null,client_entry_id:id,farm_date:d.farm_date,unit_code:d.unit_code,kind:d.kind,item:d.item.trim(),note:d.note,supplier:d.supplier,amount_ngn:fin?Number(d.value):null,quantity:fin?p.priceQty:Number(d.value),uom:fin?p.priceUom:d.uom,unit_price_ngn:fin?p.unitPrice:null});entry(view);msg.textContent=result});
 }
 function workerPage(key,push=false){
  const permitted={bsf:'BSF',poultry:'Poultry'};
@@ -80,7 +134,7 @@ async function showWorkspace(){
  if(account.owner){
   view.innerHTML='<section class="panel" role="status">Opening finance workspace…</section>';
   const r=await fetch('/api/farm?action=office',{cache:'no-store'});
-  if(!r.ok)throw Error('Owner access is unavailable.');
+  if(!r.ok){connectionStatus(false);throw Error('Owner access is unavailable.')}
   const url=URL.createObjectURL(await r.blob()),script=document.createElement('script');
   script.src=url;script.onload=()=>URL.revokeObjectURL(url);document.body.append(script);
   }else{

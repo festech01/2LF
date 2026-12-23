@@ -7,7 +7,7 @@ function fieldGuide(){
  ];
  const cover=validImage(business.images.cover)&&business.images.cover!==business.images.logo?`<img class="field-cover" src="${business.images.cover}" alt="">`:'';
  return `<section class="fieldbook" aria-label="Farm units">
-   <div class="field-heading">${cover}<h2>${safe(business.name)}</h2><p>Production, stock and finances</p></div>
+   <div class="field-heading">${cover}<h2>${businessTitle(business.name)}</h2><p>Production, stock and finances</p></div>
    <div class="plates">${art.map(([key,label,path,alt])=>{
 
     return `<a href="${path}" class="plate" data-art="${key}">

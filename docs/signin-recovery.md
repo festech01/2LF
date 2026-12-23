@@ -1,6 +1,6 @@
-# 2LF sign-in recovery and configuration
+# Dynamic Farmhaus sign-in recovery and configuration
 
-This guide is for the 2LF farm project only.
+This guide is for the Dynamic Farmhaus farm project only.
 
 ## Symptoms
 
@@ -11,11 +11,11 @@ This guide is for the 2LF farm project only.
 
 ## Setup checklist
 
-1. Open the **same Supabase project whose URL is configured as SUPABASE_URL in 2LF production**. Do not use another application's Supabase database.
+1. Open the **same Supabase project whose URL is configured as SUPABASE_URL in Dynamic Farmhaus production**. Do not use another application's Supabase database.
 2. In **Authentication > Users**, confirm that the exact owner email exists, is verified, and has a password configured if using password login. Create the account through Supabase's trusted administrator interface if needed; public sign-up stays disabled.
-3. If the 2LF migrations were never applied, follow their order in `supabase/migrations/`. Do not rerun an unreviewed migration on a live project.
+3. If the Dynamic Farmhaus migrations were never applied, follow their order in `supabase/migrations/`. Do not rerun an unreviewed migration on a live project.
 4. Using the owner's verified Supabase Auth UUID, complete the owner role registration exactly as described in `docs/owner-access.md`. Do not grant company-owner access from a public web form.
-5. Set the Supabase Auth **Site URL** to `https://2lf.vercel.app` and allow it as a redirect. Check email templates and the Email provider.
+5. Set the Supabase Auth **Site URL** to `https://dynamicfarmhaus.vercel.app` and allow it as a redirect. Check email templates and the Email provider.
 6. For reliable sign-in emails, configure a dedicated verified custom SMTP provider in Supabase Auth. The built-in email service has restrictive limits, so do not keep clicking the email button repeatedly.
 7. The application supports **email + password** after this branch is deployed, alongside the existing sign-in link. Password login still requires a pre-registered, active staff account. Never paste passwords or API keys in tickets, chats, GitHub or public logs.
 8. `SUPABASE_SERVICE_ROLE_KEY` is required for the **worker invitation** route only, not for regular owner password sign-in. If you configure it, store it only in Vercel's server environment.

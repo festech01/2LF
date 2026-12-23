@@ -1,14 +1,23 @@
 const businessUnits=['BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
-let business={name:'2LF Integrated Farms',images:{},revision:1};
+let business={name:'Dynamic Farmhaus',images:{},revision:1};
+let storedBrand=business;
 const validImage=value=>typeof value==='string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value);
+function businessTitle(name){
+ return name==='Dynamic Farmhaus'?'<span class="dynamic-word" aria-label="Dynamic"><span aria-hidden="true" style="--i:0">D</span><span aria-hidden="true" style="--i:1">y</span><span aria-hidden="true" style="--i:2">n</span><span aria-hidden="true" style="--i:3">a</span><span aria-hidden="true" style="--i:4">m</span><span aria-hidden="true" style="--i:5">i</span><span aria-hidden="true" style="--i:6">c</span></span> Farmhaus':safe(name);
+}
 function applyBrand(settings){
- business=settings;
+ storedBrand=settings;
+ const hidden=new Set(settings.hiddenSlots||[]);
+ const images=Object.fromEntries(Object.entries(settings.images).filter(([slot])=>!hidden.has(slot)));
+ business={...settings,images};
  document.title=settings.name+' · Farm operations';
- document.querySelectorAll('[data-business]').forEach(el=>el.textContent=settings.name);
+ document.querySelectorAll('[data-business]').forEach(el=>el.innerHTML=businessTitle(settings.name));
  const logo=document.querySelector('#businessLogo');
- logo.hidden=!validImage(settings.images.logo);
- if(logo.hidden)logo.removeAttribute('src');else logo.src=settings.images.logo;
- document.querySelector('[rel="apple-touch-icon"]').href=logo.hidden?'/farm-icon-192.png':settings.images.logo;
+ const custom=validImage(business.images.logo);
+ logo.hidden=false;
+ logo.classList.toggle('app-symbol',!custom);
+ logo.src=custom?business.images.logo:'/farm-icon-192.png';
+ document.querySelector('[rel="apple-touch-icon"]').href=logo.src;
 }
 async function loadBrand(){
  try{applyBrand(await api('brand'))}catch{applyBrand(business)}
@@ -26,7 +35,7 @@ function unitTiles(units,clickable){
 }
 function farmFocus(){
  const cover=business.images.cover;
- return '<section class="hero business-hero">'+(validImage(cover)?'<img class="cover-photo" src="'+cover+'" alt="">':'')+'<div><span class="eyebrow">FARM OPERATIONS</span><h2>'+safe(business.name)+'</h2><p>Production, stock and finances</p></div></section>';
+ return '<section class="hero business-hero">'+(validImage(cover)?'<img class="cover-photo" src="'+cover+'" alt="">':'')+'<div><span class="eyebrow">FARM OPERATIONS</span><h2>'+businessTitle(business.name)+'</h2><p>Production, stock and finances</p></div></section>';
 }
 async function prepareImage(file,slot){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12000000)throw Error('Choose a JPG, PNG or WebP image under 12 MB.');
@@ -46,7 +55,7 @@ async function prepareImage(file,slot){
  }finally{URL.revokeObjectURL(url)}
 }
 function brandingEditor(content,save){
- const draft=structuredClone(business);
+ const draft=structuredClone(storedBrand);
  content.innerHTML='<h2>Business branding</h2><p>Your name and photos appear on the sign-in page and in the farm workspace.</p><form><label>Business name<input name="businessName" maxlength="80" required></label><div class="brand-grid"></div><button type="submit">Save branding</button> <span role="status"></span></form>';
  const form=content.querySelector('form'),status=form.querySelector('[role=status]'),grid=form.querySelector('.brand-grid');
  form.elements.businessName.value=draft.name;
@@ -59,6 +68,13 @@ function brandingEditor(content,save){
   const input=card.querySelector('input'),pic=card.querySelector('img'),remove=card.querySelector('button');
   function refresh(){pic.hidden=remove.hidden=!draft.images[slot];if(pic.hidden)pic.removeAttribute('src');else pic.src=draft.images[slot]}
   refresh();
+  if(draft.hiddenSlots?.includes(slot)){
+   const label=document.createElement('small');
+   label.textContent='Previous logo · hidden from the app';
+   card.append(label);
+   input.addEventListener('change',()=>label.remove(),{once:true});
+   remove.addEventListener('click',()=>label.remove(),{once:true});
+  }
   remove.onclick=()=>{delete draft.images[slot];input.value='';refresh()};
   input.onchange=async()=>{
    if(!input.files.length)return;

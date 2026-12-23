@@ -1,4 +1,4 @@
-# 2LF Integrated Farms
+# Dynamic Farmhaus
 
 Step 1 provides the Supabase database schema and the build plan for a mobile-first farm ledger. The frontend, API routes, and deployment are planned.
 

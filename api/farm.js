@@ -1,3 +1,19 @@
+const {createHash}=require('node:crypto');
+// Preserve the previous artwork for the owner while using the new app identity.
+const previousLogos=new Set([
+  "51e67e1471b8011b4e14cbefc9ea1cdc17700ed1219cab9a0a34a4c3f7dc40b3",
+  "a1b4906c71f82302631c65818a991f449a8cb120a25e25024b87702646cc5dbe",
+  "85147b161b88c13cbb249fab57472c92b1017090e0124774932e17f6838e520e",
+  "174304e725339f7b3d4abceffad3bc319ef9c09f4fb989ab9ed64b8d7fbef180",
+  "71decac17ec8ed73ee6a25a5513d80c32f2a75ab17112157244499f72f8e5ac0"
+]);
+function brandSettings(brand){
+ const hiddenSlots=Object.keys(brand.images).filter(slot=>{
+  const image=brand.images[slot];
+  return typeof image==='string'&&previousLogos.has(createHash('sha256').update(image).digest('hex'));
+ });
+ return {...brand,hiddenSlots};
+}
 const ownerPage=require('../server/owner-page.js');
 const intelligence=require('../server/farm-intelligence');
 const cookieName='__Host-2lf_session';
@@ -65,14 +81,17 @@ module.exports=async function(req,res){
   }
   const brandPath='/rest/v1/workspace_brand?id=eq.1&select=name,images,revision';
   if(method==='GET' && ['brand','manifest'].includes(action)){
-   const [brand]=await call(brandPath,{token:''});
-   if(action==='brand')return res.json(brand);
    const manifest=require('../preview/farm.webmanifest.json');
-   return res.json({...manifest,name:brand.name,short_name:brand.name.slice(0,24),...(brand.images.logo?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
+   let brand;
+   try{[brand]=await call(brandPath,{token:''})}
+   catch(error){if(action==='manifest')return res.json(manifest);throw error}
+   const settings=brandSettings(brand);
+   if(action==='brand')return res.json(settings);
+   return res.json({...manifest,name:brand.name,short_name:brand.name===manifest.name?manifest.short_name:brand.name.slice(0,24),...(brand.images.logo&&!settings.hiddenSlots.includes('logo')?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
   }
   if(action==='signin'&&method==='POST'){
    if(typeof body.email!=='string'||body.email.length>254)fail(400,'Enter your account email.');
-   await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:false}});
+   await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://dynamicfarmhaus.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:false}});
    return res.json({ok:true});
   }
   let passwordToken;
@@ -178,7 +197,7 @@ module.exports=async function(req,res){
    }
    const [saved]=await call(brandPath+'&revision=eq.'+revision,{method:'PATCH',data:{name:name.trim(),images,revision:revision+1},headers:{Prefer:'return=representation'}});
    if(!saved)fail(409,'Branding was changed on another device. Reload before editing.');
-   return res.json(saved);
+   return res.json(brandSettings(saved));
   }
   if(action==='office'&&method==='GET'){res.setHeader('Content-Type','application/javascript');return res.end('('+ownerPage.toString()+')()')}
   async function rows(table){const result=[];let start=0;for(;;){const batch=await call('/rest/v1/'+table,{headers:{Range:start+'-'+(start+499)}});result.push(...batch);if(!batch.length)break;start+=batch.length;if(batch.length<500)break}return result}
@@ -227,7 +246,7 @@ module.exports=async function(req,res){
    if(!id){
     const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
     const invited=secret
-     ?await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://2lf.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}})
+     ?await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://dynamicfarmhaus.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}})
      :await call('/functions/v1/farm-worker-invite',{method:'POST',data:{email:body.email}});
     id=invited.id;
    }

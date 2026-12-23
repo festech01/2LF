@@ -1,4 +1,4 @@
-/* 2LF design layer. Visual only: colours, type, motion, loading state.
+/* Dynamic Farmhaus design layer. Visual only: colours, type, motion, loading state.
    Loaded AFTER farm-style.css. No layout, class, id or script is changed.
    To undo everything, remove the one <link> to this file from index.html. */
 @font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:400 700;font-display:swap;src:url("/fonts/bricolage-grotesque.woff2") format("woff2")}

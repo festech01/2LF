@@ -12,8 +12,8 @@ async function syncFarm(){
  finally{syncing=false;await pendingStatus()}
 }
 async function pendingStatus(){const el=document.querySelector('#queueStatus');if(!el||!account?.id)return;const list=(await queueOp('readonly',s=>s.getAll())).filter(x=>x.user===account.id);el.textContent=list.length?list.length+' pending on this device. Sign in and sync to submit.':'All entries synced.'}
-window.addEventListener('online',()=>syncFarm().catch(e=>msg.textContent=e.message));
-async function submitActivity(record){const uid=account.id;if(!uid)throw Error('Sign in again before recording.');if(navigator.onLine){try{await api('record',{...record,expected_user:uid});return 'Record submitted.'}catch(e){if(!(e instanceof TypeError))throw e}}
+window.addEventListener('appinstalled',()=>{document.querySelector('#installFarm').hidden=true});
+async function submitActivity(record){const uid=account.id;if(!uid)throw Error('Sign in again before recording.');if(navigator.onLine){try{await api('record',{...record,expected_user:uid});return 'Record submitted.'}catch(e){if(!e.temporary)throw e}}
  await queueOp('readwrite',s=>s.put({client_entry_id:record.client_entry_id,user:uid,record}));return 'Saved on this device. Pending sync.'}
 async function receiptData(file){
  if(!file?.size)return null;if(!file.type.startsWith('image/'))throw Error('Choose a receipt photo.');
@@ -27,6 +27,6 @@ function wireExtras(f){
  try{list=JSON.parse(localStorage.getItem(cacheKey)||'[]')}catch{}
  batchOptions();if(account.units.includes('BSF'))api('batches').then(v=>{list=v;localStorage.setItem(cacheKey,JSON.stringify(v));batchOptions()}).catch(()=>{});
  a.unit_code.addEventListener('change',batchOptions);a.farm_date.addEventListener('change',batchOptions);
- f.querySelector('#retrySync').onclick=()=>syncFarm().catch(e=>msg.textContent=e.message);pendingStatus().catch(()=>{});
+ f.querySelector('#retrySync').onclick=()=>navigator.onLine?syncFarm().catch(e=>msg.textContent=e.message):connectionStatus(false);pendingStatus().catch(()=>{});
  const parse=f.querySelector('#parseQuick');parse.disabled=!account.aiEnabled;parse.onclick=async()=>{parse.disabled=true;try{const d=await api('parse',{note:a.quick.value,date:today()});if(account.units.includes(d.unit_code))a.unit_code.value=d.unit_code;if([...a.kind.options].some(o=>o.value===d.kind))a.kind.value=d.kind;a.kind.dispatchEvent(new Event('change'));a.unit_code.dispatchEvent(new Event('change'));for(const k of ['item','note','farm_date','uom'])if(d[k])a[k].value=d[k];a.value.value=(['expense','sale'].includes(a.kind.value)?d.amount_ngn:d.quantity)??'';batchOptions();msg.textContent='Review the draft, then submit.'}catch(e){msg.textContent=e.message}finally{parse.disabled=false}};
 }
