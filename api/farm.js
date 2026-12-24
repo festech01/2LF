@@ -12,7 +12,7 @@ function brandSettings(brand){
   const image=brand.images[slot];
   return typeof image==='string'&&previousLogos.has(createHash('sha256').update(image).digest('hex'));
  });
- return {...brand,hiddenSlots};
+ return {...brand,name:brand.name==='Dynamic Farmhaus'?'DYN':brand.name,hiddenSlots};
 }
 const ownerPage=require('../server/owner-page.js');
 const intelligence=require('../server/farm-intelligence');
@@ -257,7 +257,7 @@ module.exports=async function(req,res){
     return res.json(changed[0]);
    }
    const [saved]=await call('/rest/v1/trainee_intake',{method:'POST',data,headers:{Prefer:'return=representation'}});
-   return res.json(brandSettings(saved));
+   return res.json(saved);
   }
   if(action==='reconciliation'){
    const month=method==='GET'?req.query.month:body.month;
@@ -283,7 +283,7 @@ module.exports=async function(req,res){
    }
    const [saved]=await call(brandPath+'&revision=eq.'+revision,{method:'PATCH',data:{name:name.trim(),images,revision:revision+1},headers:{Prefer:'return=representation'}});
    if(!saved)fail(409,'Branding was changed on another device. Reload before editing.');
-   return res.json(saved);
+   return res.json(brandSettings(saved));
   }
   if(action==='office'&&method==='GET'){res.setHeader('Content-Type','application/javascript');return res.end('('+ownerPage.toString()+')()')}
   async function rows(table){const result=[];let start=0;for(;;){const batch=await call('/rest/v1/'+table,{headers:{Range:start+'-'+(start+499)}});result.push(...batch);if(!batch.length)break;start+=batch.length;if(batch.length<500)break}return result}
