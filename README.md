@@ -1,3 +1,3 @@
-# Dynamic Farmhaus
+# DYN
 
-[Open Dynamic Farmhaus](https://dynamicfarmhaus.vercel.app/)
+[Open DYN](https://dynamicfarmhaus.vercel.app/)

@@ -1,16 +1,16 @@
 const businessUnits=['BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
-let business={name:'Dynamic Farmhaus',images:{},revision:1};
+let business={name:'DYN',images:{},revision:1};
 let storedBrand=business;
 const validImage=value=>typeof value==='string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value);
 function businessTitle(name){
- return name==='Dynamic Farmhaus'?'<span class="dynamic-word" aria-label="Dynamic"><span aria-hidden="true" style="--i:0">D</span><span aria-hidden="true" style="--i:1">y</span><span aria-hidden="true" style="--i:2">n</span><span aria-hidden="true" style="--i:3">a</span><span aria-hidden="true" style="--i:4">m</span><span aria-hidden="true" style="--i:5">i</span><span aria-hidden="true" style="--i:6">c</span></span> Farmhaus':safe(name);
+ return name==='DYN'?'<span class="dynamic-word" aria-label="DYN"><span aria-hidden="true" style="--i:0">D</span><span aria-hidden="true" style="--i:1">Y</span><span aria-hidden="true" style="--i:2">N</span></span>':safe(name);
 }
 function applyBrand(settings){
  storedBrand=settings;
  const hidden=new Set(settings.hiddenSlots||[]);
  const images=Object.fromEntries(Object.entries(settings.images).filter(([slot])=>!hidden.has(slot)));
  business={...settings,images};
- document.title=settings.name+' · Farm operations';
+ document.title='DYN';
  document.querySelectorAll('[data-business]').forEach(el=>el.innerHTML=businessTitle(settings.name));
  const logo=document.querySelector('#businessLogo');
  const custom=validImage(business.images.logo);

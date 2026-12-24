@@ -1,4 +1,4 @@
-// Dynamic Farmhaus: owner-authorized worker onboarding, with email invitations and offline access codes.
+// DYN: owner-authorized worker onboarding, with email invitations and offline access codes.
 // SUPABASE_SERVICE_ROLE_KEY never leaves the Supabase server runtime.
 const respond=(status,data)=>new Response(JSON.stringify(data),{
  status,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
@@ -9,7 +9,7 @@ function newAccessCode(){
  const bytes=new Uint8Array(16);
  crypto.getRandomValues(bytes);
  const letters=Array.from(bytes,x=>alphabet[x&31]).join("");
- return "DYNAMIC-"+letters.match(/.{4}/g).join("-");
+ return "DYN-"+letters.match(/.{4}/g).join("-");
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 Deno.serve(async req=>{

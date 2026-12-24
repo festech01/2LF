@@ -12,7 +12,7 @@ function brandSettings(brand){
   const image=brand.images[slot];
   return typeof image==='string'&&previousLogos.has(createHash('sha256').update(image).digest('hex'));
  });
- return {...brand,hiddenSlots};
+ return {...brand,name:brand.name==='Dynamic Farmhaus'?'DYN':brand.name,hiddenSlots};
 }
 const ownerPage=require('../server/owner-page.js');
 const intelligence=require('../server/farm-intelligence');
@@ -87,7 +87,7 @@ module.exports=async function(req,res){
    catch(error){if(action==='manifest')return res.json(manifest);throw error}
    const settings=brandSettings(brand);
    if(action==='brand')return res.json(settings);
-   return res.json({...manifest,name:brand.name,short_name:brand.name===manifest.name?manifest.short_name:brand.name.slice(0,24),...(brand.images.logo&&!settings.hiddenSlots.includes('logo')?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
+   return res.json({...manifest,name:'DYN',short_name:'DYN',...(brand.images.logo&&!settings.hiddenSlots.includes('logo')?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
   }
   if(action==='signin'&&method==='POST'){
    if(typeof body.email!=='string'||body.email.length>254)fail(400,'Enter your account email.');
