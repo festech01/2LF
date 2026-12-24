@@ -2,10 +2,14 @@ module.exports=async function openOffice(){
  let tab='overview',from='',to='',unit='',worker='',data,editing=null,member=null,issuedAccess=null;
  const money=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n||0);
  const selected=()=>data.records.filter(r=>(!from||r.farm_date>=from)&&(!to||r.farm_date<=to)&&(!unit||r.unit_code===unit)&&(!worker||r.submitted_by===worker));
- const labels={news:'Announcements',sections:'Farm sections',overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Batches & stock',reports:'Investor reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash',trainees:'Trainee companies'};
+ const labels={tasks:'Daily Tasks',help:'Help & support',news:'Announcements',sections:'Farms / Plots',overview:'Overview',bsf:'BSF production',poultry:'Poultry flocks',ledger:'Ledger & finances',operations:'Inventory',reports:'Reports',team:'Workers & invitations',history:'Audit history',entry:'Record activity',branding:'Company branding',reconcile:'Bank & cash',trainees:'Trainee companies'};
  const option=(v,selected)=>'<option '+(selected?'selected':'')+'>'+safe(v)+'</option>';
  const person=id=>data.team.find(s=>s.id===id)?.display_name||id;
- const groups=[['Finance',['overview','ledger','reconcile','reports']],['Operations',['entry','bsf','poultry','operations']],['Administration',['sections','news','team','trainees','history','branding']]];
+ const groups=[['Workspace',['overview','sections','tasks','operations','reports']],['Operations',['entry','bsf','poultry','ledger','reconcile']],['Administration',['news','team','trainees','history','branding','help']]];
+ if(!account.platform){
+  delete labels.trainees;
+  for(const group of groups)group[1]=group[1].filter(key=>key!=='trainees');
+ }
  let generation=0;
  function go(next,push=true){
   if(!Object.hasOwn(labels,next))next='overview';
@@ -14,23 +18,20 @@ module.exports=async function openOffice(){
   load();
  }
  function shell(){
-  view.innerHTML='<div class="finance-shell"><aside class="panel finance-sidebar"><details id="officeMenu"><summary>Workspace menu</summary><nav aria-label="Owner workspace">'+groups.map(([group,tabs])=>'<section><small>'+group+'</small>'+tabs.map(k=>'<button data-tab="'+k+'" aria-current="'+(k===tab?'page':'false')+'">'+farmIcon(k)+labels[k]+'</button>').join('')+'</section>').join('')+'</nav></details></aside><div class="finance-page"><div class="routebar"><button id="routeBack">← Back</button><button id="routeHome">Overview</button><span aria-current="page">'+safe(labels[tab])+'</span></div><section class="panel" id="officeContent"></section></div></div>';
-  const menu=view.querySelector('#officeMenu');const wide=window.matchMedia('(min-width:800px)');menu.open=wide.matches;
-  window.onresize=()=>{if(wide.matches)menu.open=true};
-  view.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-  view.querySelector('#routeHome').onclick=()=>go('overview');
-  const back=view.querySelector('#routeBack');back.disabled=!history.state?.depth&&tab==='overview'&&!editing&&!member;
-  back.onclick=()=>{if(editing||member){editing=null;member=null;render()}else if(history.state?.depth)history.back();else go('overview')};
-  return view.querySelector('#officeContent');
+  const content=shellLayout(groups,labels,tab,go);
+  if(editing||member)byId('routeBack').onclick=()=>{editing=null;member=null;render()};
+  return content;
  }
  async function load(){
   const n=++generation,content=shell();
-  if(['news','sections','bsf','poultry','branding','entry','reconcile','trainees'].includes(tab)){render(content);return}
-  content.innerHTML='<p role="status">Loading '+safe(labels[tab])+'…</p>';
+  if(['help','tasks','news','sections','bsf','poultry','branding','entry','reconcile','trainees'].includes(tab)){render(content);return}
+  content.innerHTML=skeleton;
   try{const result=await api('data&section='+tab);if(n!==generation||!content.isConnected)return;data=result;render(content)}
   catch(e){if(content.isConnected){content.textContent=e.message;const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=load;content.append(retry)}}
  }
  function render(content=shell()){
+  if(tab==='tasks'){tasksPanel(content);return}
+  if(tab==='help'){helpPanel(content);return}
   if(tab==='news'){newsEditor(content);return}
   if(tab==='sections'){sectionEditor(content,go);return}
   if(tab==='trainees'){traineePanel(content);return}
@@ -40,12 +41,19 @@ module.exports=async function openOffice(){
   if(tab==='bsf'||tab==='poultry'){productionPanel(content,tab);return}
   if(tab==='overview'){
    const rows=data.records.filter(r=>!r.voided&&r.farm_date.slice(0,7)===today().slice(0,7));
+   const lost=rows.filter(r=>r.kind==='mortality').reduce((n,r)=>n+Number(r.quantity),0);
    const total=(list,kind)=>list.reduce((n,r)=>n+(r.kind===kind?Number(r.amount_ngn):0),0);
    const revenue=total(rows,'sale'),expenses=total(rows,'expense');
    const profits=account.units.filter(u=>u!=='Store').map(u=>{const list=rows.filter(r=>r.unit_code===u);return [u,total(list,'sale')-total(list,'expense')]});
    const max=Math.max(1,...profits.map(x=>Math.abs(x[1])));
    const recent=[...data.records].sort((a,b)=>b.farm_date.localeCompare(a.farm_date)).slice(0,3);
-   content.innerHTML='<span class="eyebrow">MONTH TO DATE</span><h1>Financial overview</h1><p>As of '+safe(today())+'</p><div class="kpis">'+[['Net profit',money(revenue-expenses)],['Revenue',money(revenue)],['Expenses',money(expenses)],['Profit margin',revenue?(100*(revenue-expenses)/revenue).toFixed(1)+'%':'—']].map(([k,v])=>'<div class="card"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div><div class="overview-panels"><section><h2>Profit by unit</h2>'+profits.map(([u,p])=>'<div class="barrow"><div class="line"><b>'+safe(u)+'</b><span>'+money(p)+'</span></div><div class="rail"><div class="fill" style="width:'+Math.abs(p)/max*100+'%"></div></div></div>').join('')+'</section><section><h2>Recent records</h2>'+recent.map(r=>'<article class="entry"><b>'+safe(r.item)+'</b><small>'+safe(r.unit_code)+' · '+safe(r.farm_date)+'</small></article>').join('')+(recent.length?'':'<p>No submissions yet.</p>')+'</section></div>';
+   content.innerHTML='<span class="eyebrow">MONTH TO DATE</span><h1>Financial overview</h1><p>As of '+safe(today())+'</p><div class="kpis">'+[[revenue<expenses?'Net loss':'Net profit',money(Math.abs(revenue-expenses))],['Revenue',money(revenue)],['Expenses',money(expenses)],['Profit margin',revenue?(100*(revenue-expenses)/revenue).toFixed(1)+'%':'—'],['Mortality (head)',lost]].map(([k,v])=>'<div class="card"><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div><div class="overview-panels"><section><h2>Profit by unit</h2>'+profits.map(([u,p])=>'<div class="barrow"><div class="line"><b>'+safe(u)+'</b><span>'+money(p)+'</span></div><div class="rail"><div class="fill '+(p<0?'loss':'')+'" style="width:'+Math.abs(p)/max*100+'%"></div></div></div>').join('')+'</section><section><h2>Recent records</h2>'+recent.map(r=>'<article class="entry"><b>'+safe(r.item)+'</b><small>'+safe(r.unit_code)+' · '+safe(r.farm_date)+'</small></article>').join('')+(recent.length?'':'<p>No submissions yet.</p>')+'</section></div>';
+   const actions=document.createElement('div');
+   actions.className='row';
+   actions.innerHTML='<button class="primary">+ Record activity</button><button>Review ledger</button><button>Reconcile payments</button>';
+   ['entry','ledger','reconcile'].forEach((key,i)=>actions.children[i].onclick=()=>go(key));
+   content.querySelector('.kpis').after(actions);
+   actions.insertAdjacentHTML('afterend','<p class="sub">Profit uses recorded sales less recorded expenses, including unpaid items. Mortality tracks lost animals separately.</p>');
    const anchor=new Date(today()+'T12:00:00Z');anchor.setUTCDate(1);
    const trend=Array.from({length:6},(_,index)=>{
     const date=new Date(anchor);date.setUTCMonth(anchor.getUTCMonth()-5+index);
@@ -82,12 +90,18 @@ module.exports=async function openOffice(){
     data.team.filter(s=>s.role==='unit_worker').map(s=>'<article class="entry">'+safe(s.display_name)+' · '+(s.active?'Active':'Inactive')+' <button type="button" data-member="'+safe(s.id)+'">Edit</button> <button type="button" data-reset-code="'+safe(s.id)+'">Reset access code</button></article>').join('');
    addExport(content,'Export worker directory',()=>downloadSheets('Worker-directory',[['Workers',exportRows(data.team,['id','display_name','role','active'])],['Assignments',exportRows(data.assignments,['staff_id','unit_code'])]]));
    const form=content.querySelector('form');
+   teamInvites(content);
+   if(!account.platform)content.querySelectorAll('[data-reset-code]').forEach(b=>b.remove());
    if(!m){
     const methods=form.elements.namedItem('accessMethod'),button=form.querySelector('button[type="submit"]');
+    if(!account.platform)methods.querySelector('[value="code"]').remove();
+    methods.value='email';
     methods.onchange=()=>{
+     form.elements.active.closest('label').hidden=methods.value==='email';
      button.textContent=methods.value==='code'?'Create worker code':'Send email invitation';
-     content.querySelector('#workerAccessHint').textContent=methods.value==='code'?'The code will appear once after you create the worker. Give it to them privately.':'An invitation email will be sent. Custom SMTP may be needed for delivery.';
+     content.querySelector('#workerAccessHint').textContent=methods.value==='code'?'The code will appear once after you create the worker. Give it to them privately.':'The worker needs to verify this email and accept your invitation within seven days.';
     };
+    methods.onchange();
    }
    submit(form,async d=>{
     const details={...d,id:m?.id,active:!!d.active,units:new FormData(form).getAll('assigned')};
@@ -99,8 +113,8 @@ module.exports=async function openOffice(){
      issuedAccess={name:d.name.trim(),email:created.email,code:created.code};
      member=null;await load();msg.textContent='Worker created. Copy the private access code before leaving this page.';
     }else{
-     await api('worker',details);
-     issuedAccess=null;member=null;await load();msg.textContent='Email invitation requested. Delivery depends on SMTP settings.';
+     const sent=await api('worker',details);
+     issuedAccess=null;member=null;await load();msg.textContent=sent.emailed?'Invitation accepted for email delivery.':'Invitation saved. Email delivery failed. Copy the worker link below.';
     }
    });
    content.querySelectorAll('[data-member]').forEach(b=>b.onclick=()=>{
@@ -140,7 +154,7 @@ module.exports=async function openOffice(){
     return '<article class="entry"><b>'+safe(b.code)+'</b><small>Started '+safe(b.started_on)+'</small><p>'+safe(b.notes)+'</p><p>'+kg.toLocaleString()+' kg harvested · '+money(cost)+' direct costs · '+money(sales)+' sales</p><small>Direct cost per kg of recorded harvest: '+(kg?money(cost/kg):'—')+'</small></article>';
    });
    const stock=op.stock.filter(x=>Number(x.available)>0);
-   c.innerHTML='<h2>BSF batches</h2><form id="newBatch"><div class="row"><label>Batch code<input name="code" maxlength="60" required placeholder="BSF-007"></label><label>Start date<input type="date" name="started_on" value="'+today()+'" max="'+today()+'" required></label></div><label>Batch notes<textarea name="notes" maxlength="2000"></textarea></label><button>Create batch</button></form>'+batchRows.join('')+'<h2>Stock by unit</h2><p>Quantities come from purchases, harvests, usage, sales and transfers. Use the same item name and measurement across entries.</p>'+op.stock.map(x=>'<p>'+safe(x.unit_code)+' · '+safe(x.item)+' · <b>'+safe(x.available)+' '+safe(x.uom)+'</b></p>').join('')+(op.stock.length?'':'<p>Log a harvest or purchase with a quantity to start tracking stock.</p>')+
+   c.innerHTML=op.stock.filter(x=>Number(x.available)<0).map(x=>'<div class="alert">Check negative stock for '+safe(x.unit_code)+' · '+safe(x.item)+' ('+safe(x.available)+' '+safe(x.uom)+'). Verify usage and missing purchases.</div>').join('')+'<h2>BSF batches</h2><form id="newBatch"><div class="row"><label>Batch code<input name="code" maxlength="60" required placeholder="BSF-007"></label><label>Start date<input type="date" name="started_on" value="'+today()+'" max="'+today()+'" required></label></div><label>Batch notes<textarea name="notes" maxlength="2000"></textarea></label><button>Create batch</button></form>'+batchRows.join('')+'<h2>Stock by unit</h2><p>Quantities come from purchases, harvests, usage, sales and transfers. Use the same item name and measurement across entries.</p>'+op.stock.map(x=>'<p>'+safe(x.unit_code)+' · '+safe(x.item)+' · <b>'+safe(x.available)+' '+safe(x.uom)+'</b></p>').join('')+(op.stock.length?'':'<p>Log a harvest or purchase with a quantity to start tracking stock.</p>')+
     (stock.length?'<h2>Move stock</h2><form id="moveStock"><label>Source stock<select name="stock">'+stock.map((x,i)=>'<option value="'+i+'">'+safe(x.unit_code+' · '+x.item+' · '+x.available+' '+x.uom)+'</option>').join('')+'</select></label><div class="row"><label>Destination<select name="destination"></select></label><label>Quantity<input type="number" name="quantity" min="0.001" step="0.001" required></label></div><button>Record internal transfer</button></form>':'')+
     '<h2>Transfers</h2>'+op.transfers.map(t=>'<p>'+safe(t.farm_date)+' · '+safe(t.source)+' → '+safe(t.destination)+' · '+safe(t.quantity+' '+t.uom+' '+t.item)+'</p>').join('')+(op.transfers.length?'':'<p>No transfers recorded.</p>');
    addExport(c,'Export batches and stock',()=>downloadSheets('Batches-and-stock',[['Batches',exportRows(op.batches,['code','started_on','notes'])],['Current stock',exportRows(op.stock,['unit_code','item','uom','available'])],['Transfers',exportRows(op.transfers,['farm_date','source','destination','item','quantity','uom','id'])]]));
@@ -152,18 +166,75 @@ module.exports=async function openOffice(){
    }
   }catch(e){c.textContent=e.message}
  }
- async function traineePanel(c){
-  c.textContent='Loading trainee companies…';
+ async function traineePanel(c,notice=''){
+  c.textContent='Loading companies…';
   try{
    const trainees=await api('trainees');
    function draw(selected){
-    c.innerHTML='<h1>Trainee companies</h1><p>Register a company for onboarding. Its trial or complimentary term starts when its private workspace is activated.</p><form><h2>'+(selected?'Edit registration':'Register a trainee')+'</h2><label>Company name<input name="business_name" maxlength="120" required></label><label>Owner email<input type="email" name="email" maxlength="254" required></label><div class="row"><label>Access type<select name="access_kind"><option>Trial</option><option>Complimentary</option></select></label><label>Duration in days<input type="number" min="1" max="3650" step="1" name="access_days" required></label></div><button type="submit">Save registration</button></form><h2>Awaiting workspace setup</h2><div class="trainee-list"></div>';
+    c.innerHTML=`<h1>Training companies</h1>
+     <p>Each owner gets a separate business, staff list and ledger. Access starts on first sign-in.</p>
+     <p role="status" id="companyResult">${safe(notice)}</p>
+     <form><h2>${selected?'Edit access':'Invite a business owner'}</h2>
+     <label>Company name<input name="business_name" maxlength="120" required></label>
+     <label>Owner email<input type="email" name="email" maxlength="254" required ${selected?.owner_id?'readonly':''}></label>
+     <div class="row"><label>Access type<select name="access_kind"><option value="Complimentary">Premium training package</option><option>Trial</option></select></label>
+     <label>Total days from activation<input type="number" min="1" max="3650" step="1" name="access_days" required></label></div>
+     <button type="submit">${selected?.owner_id?'Save access':'Save and send invitation'}</button>
+     ${selected?'<button type="button">Cancel</button>':''}</form>
+     <h2>Registered companies</h2><div class="trainee-list"></div>`;
     const form=c.querySelector('form');
-    if(selected)for(const key of ['email','business_name','access_kind','access_days'])form.elements[key].value=selected[key];
+    if(selected){
+     for(const key of ['email','business_name','access_kind','access_days'])form.elements[key].value=selected[key];
+     form.querySelector('button[type=button]').onclick=()=>draw(null);
+    }
     const list=c.querySelector('.trainee-list');
-    if(!trainees.length)list.textContent='No trainees registered yet.';
-    for(const t of trainees){const row=document.createElement('article');row.className='entry';row.innerHTML='<b>'+safe(t.business_name)+'</b><small>'+safe(t.email)+' · '+safe(t.access_kind)+' · '+t.access_days+' days</small>';const b=document.createElement('button');b.textContent='Edit';b.onclick=()=>draw(t);row.append(b);list.append(row)}
-    submit(form,async values=>{await api('trainees',{...values,id:selected?.id,revision:selected?.revision});await traineePanel(c);msg.textContent='Registration saved.'});
+    if(!trainees.length)list.textContent='No companies registered yet.';
+    async function invite(t,manual){
+     return api('inviteCompany',{id:t.id,revision:t.revision,manual});
+    }
+    for(const t of trainees){
+     if(t.self_registered){const row=document.createElement('article');row.className='entry';row.textContent=t.business_name+' · '+t.email+' · '+t.plan;list.append(row);continue}
+     const row=document.createElement('article');
+     row.className='entry';
+     const status=t.owner_id?(Date.parse(t.expires_at)>Date.now()?'Active until ':'Expired ')+new Date(t.expires_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'}):'Awaiting activation';
+     row.innerHTML=`<b>${safe(t.business_name)}</b><small>${safe(t.email)} · ${t.access_kind==='Trial'?'Trial':'Premium'} · ${t.access_days} days</small>
+      <p>${safe(status)}</p><button>Edit</button>
+      ${t.owner_id?'':`<button data-send>${t.invited_at?'Resend invitation':'Send invitation'}</button> <button data-manual>Create private setup link</button>`}
+      <div role="status"></div>`;
+     list.append(row);
+     row.querySelector('button').onclick=()=>{draw(t);c.scrollIntoView()};
+     if(t.owner_id)continue;
+     const result=row.querySelector('[role=status]');
+     row.querySelectorAll('[data-send],[data-manual]').forEach(button=>button.onclick=async()=>{
+      const buttons=row.querySelectorAll('button');
+      buttons.forEach(b=>b.disabled=true);
+      result.textContent='Preparing invitation…';
+      try{
+       const response=await invite(t,button.hasAttribute('data-manual'));
+       if(response.link){
+        result.innerHTML='<p>Share only with this owner. A new link can replace an earlier invitation.</p><label>Private setup link<textarea readonly rows="3"></textarea></label><button>Copy link</button> <button>Hide</button>';
+        const field=result.querySelector('textarea');
+        field.value=response.link;
+        result.querySelector('button').onclick=async e=>{
+         try{await navigator.clipboard.writeText(field.value);e.target.textContent='Copied'}
+         catch{field.select();e.target.textContent='Select and copy manually'}
+        };
+        result.lastElementChild.onclick=()=>result.replaceChildren();
+       }else result.textContent='Email accepted for sending. Check the inbox and spam folder.';
+       row.querySelector('[data-send]').textContent='Resend invitation';
+      }catch(e){result.textContent=e.message}
+      finally{buttons.forEach(b=>b.disabled=false)}
+     });
+    }
+    submit(form,async values=>{
+     const saved=await api('trainees',{...values,id:selected?.id,revision:selected?.revision});
+     let status='Access updated.';
+     if(!saved.owner_id){
+      try{await invite(saved,false);status='Registration saved. Invitation accepted for sending to '+saved.email+'.'}
+      catch(e){status='Registration saved. '+e.message}
+     }
+     if(c.isConnected)await traineePanel(c,status);
+    });
    }
    draw(null);
   }catch(e){c.textContent=e.message}
@@ -176,7 +247,8 @@ module.exports=async function openOffice(){
  }
 
  function correct(c){const r=editing;c.innerHTML='<h2>Correct record</h2><form><label>Item<input name="item" required value="'+safe(r.item)+'"></label>'+[['quantity','Quantity',r.quantity],['unit_price_ngn','Price per unit (₦)',r.unit_price_ngn],['amount_ngn','Total (₦)',r.amount_ngn]].filter(x=>x[2]!=null).map(([k,label,v])=>'<label>'+label+'<input type="number" name="'+k+'" step="any" value="'+safe(v)+'" required></label>').join('')+'<label>Details<textarea name="note">'+safe(r.note)+'</textarea></label><label>Reason<textarea name="reason" required></textarea></label><button>Save correction</button></form>';submit(c.querySelector('form'),async d=>{await api('correct',{...d,id:r.id,revision:r.revision});editing=null;await load();msg.textContent='Correction saved.'})}
- history.replaceState({office:'overview',depth:0},'',location.pathname);
+ if(account.firstSetup)tab='branding';
+ history.replaceState({office:tab,depth:0},'',location.pathname);
  window.onpopstate=e=>{if(account?.owner)go(e.state?.office||'overview',false)};
  await load();
 };

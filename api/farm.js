@@ -29,7 +29,7 @@ module.exports=async function(req,res){
   const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
   const setCookie=(token,age)=>res.setHeader('Set-Cookie',cookieName+'='+token+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age);
   if(action==='logout'&&method==='POST'){setCookie('',0);return res.json({ok:true})}
-  if(!['signin','exchange','password','brand','manifest','publicNews'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
+  if(!['google','oauth','register','signin','activate','exchange','password','brand','manifest','publicNews'].includes(action)&&!cookie)fail(401,'Sign in to continue.');
   const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
   if(!base||!key)fail(503,'Farm account sign-in is awaiting setup.');
   async function call(path,{method='GET',data,token=cookie,apiKey=key,headers={},authMode=false}={}){
@@ -46,8 +46,18 @@ module.exports=async function(req,res){
      if(response.status===409)fail(409,'A section with this name already exists.');
      if(response.status===400)fail(400,'Use 2 to 48 characters and start with a letter.');
     }
+    if(path.startsWith('/rest/v1/trainee_intake')&&response.status===409)fail(409,'This email is registered. Use the existing company entry.');
+    if(path==='/auth/v1/verify')fail(400,'This setup link has expired or was already used. Ask for a fresh link.');
+    if(path==='/auth/v1/user'&&method==='PUT')fail(400,'Password update failed. Choose a stronger password or request a fresh link.');
+    if(path.startsWith('/auth/v1/signup'))fail(400,'Registration could not be completed. If already registered, sign in. Otherwise check email delivery.');
+    if(path.startsWith('/auth/v1/token?grant_type=pkce'))fail(400,'Google verification expired. Start sign in again.');
+    if(path.startsWith('/rest/v1/team_invites')&&response.status===409)fail(409,'This invitation already exists. Use the pending link or cancel it before inviting again.');
     if(response.status===429)fail(429,'Too many requests. Please try again later.');
     if(path.startsWith('/functions/v1/farm-worker-invite')){
+     if(data?.mode?.startsWith('business-')){
+      if(response.status===409)fail(409,'Check that the email is separate from worker accounts. Existing owners can use Email link to sign in.');
+      fail(503,data.mode==='business-link'?'Private link unavailable. Refresh and try again.':'Email could not be sent. Create a private setup link or check SMTP.');
+     }
      if(response.status===409)fail(409,data?.mode==='create-code'?'This email already has an account. Use another email or reset an existing worker code.':'Worker email is already registered or cannot be invited.');
      if(response.status===400)fail(400,'Check the worker name, email and selected farm units.');
      if(response.status===401||response.status===403)fail(403,'Company owner permission could not be confirmed. Sign in again.');
@@ -80,40 +90,82 @@ module.exports=async function(req,res){
    return res.json(await call(path+'select='+noticeFields+',has_image&order=priority.desc,created_at.desc,id',credentials));
   }
   const brandPath='/rest/v1/workspace_brand?id=eq.1&select=name,images,revision';
-  if(method==='GET' && ['brand','manifest'].includes(action)){
-   const manifest=require('../preview/farm.webmanifest.json');
-   let brand;
-   try{[brand]=await call(brandPath,{token:''})}
-   catch(error){if(action==='manifest')return res.json(manifest);throw error}
-   const settings=brandSettings(brand);
-   if(action==='brand')return res.json(settings);
-   return res.json({...manifest,name:brand.name,short_name:brand.name===manifest.name?manifest.short_name:brand.name.slice(0,24),...(brand.images.logo&&!settings.hiddenSlots.includes('logo')?{icons:[{src:brand.images.logo,type:'image/webp',sizes:'any'}]}:{})});
+  if(action==='manifest'&&method==='GET')return res.json(require('../preview/farm.webmanifest.json'));
+  if(action==='brand'&&method==='GET'){
+   await call(brandPath,{token:''});
+   return res.json({name:'DYN',images:{}});
+  }
+  const origin='https://dynamicfarmhaus.vercel.app/';
+  if(action==='google'&&method==='POST'){
+   const settings=await call('/auth/v1/settings',{token:''});
+   if(!settings.external?.google)fail(400,'Google sign-in is awaiting setup. Use your email below.');
+   const verifier=require('node:crypto').randomBytes(48).toString('base64url');
+   const challenge=createHash('sha256').update(verifier).digest('base64url');
+   res.setHeader('Set-Cookie','__Host-dyn_pkce='+verifier+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600');
+   const url=new URL('/auth/v1/authorize',base);
+   url.search=new URLSearchParams({provider:'google',redirect_to:origin,code_challenge:challenge,code_challenge_method:'s256'}).toString();
+   return res.json({url:url.href});
+  }
+  if(action==='register'&&method==='POST'){
+   if(typeof body.email!=='string'||body.email.length>254||!body.email.includes('@')||
+      typeof body.password!=='string'||body.password.length<10||body.password.length>256)fail(400,'Enter your email and a password of at least 10 characters.');
+   await call('/auth/v1/signup?redirect_to='+encodeURIComponent(origin),{method:'POST',token:'',data:{email:body.email.trim(),password:body.password}});
+   return res.json({ok:true});
   }
   if(action==='signin'&&method==='POST'){
    if(typeof body.email!=='string'||body.email.length>254)fail(400,'Enter your account email.');
-   await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://dynamicfarmhaus.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:false}});
+   await call('/auth/v1/otp?redirect_to='+encodeURIComponent('https://dynamicfarmhaus.vercel.app/'),{method:'POST',token:'',data:{email:body.email.trim(),create_user:body.role==="worker"}});
    return res.json({ok:true});
   }
   let passwordToken;
+  if(action==='oauth'&&method==='POST'){
+   const verifier=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-dyn_pkce='))?.split('=')[1];
+   if(!verifier||typeof body.code!=='string')fail(400,'Use the same browser to finish Google sign-in.');
+   const auth=await call('/auth/v1/token?grant_type=pkce',{method:'POST',token:'',data:{auth_code:body.code,code_verifier:verifier}});
+   passwordToken=auth.access_token;
+  }
+  if(action==='activate'){
+   if(method!=='POST'||typeof body.hash!=='string'||!/^[-_a-zA-Z0-9]{20,256}$/.test(body.hash))fail(400,'Invalid setup link.');
+   const auth=await call('/auth/v1/verify',{method:'POST',token:'',data:{type:'invite',token_hash:body.hash}});
+   passwordToken=auth.access_token;
+  }
   if(action==='password'){
    if(method!=='POST')fail(405,'Use the sign-in form.');
    if(typeof body.email!=='string'||body.email.length>254||!body.email.includes('@')||typeof body.password!=='string'||!body.password||body.password.length>1024)fail(400,'Enter your account email and password.');
    const authenticated=await call('/auth/v1/token?grant_type=password',{method:'POST',token:'',data:{email:body.email.trim().toLowerCase(),password:body.password},authMode:true});
    passwordToken=authenticated?.access_token;
   }
-  const token=action==='exchange'&&method==='POST'?body.token:action==='password'?passwordToken:cookie;
+  const token=action==='exchange'&&method==='POST'?body.token:['oauth','password','activate'].includes(action)?passwordToken:cookie;
   if(typeof token!=='string'||token.length>12000||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))fail(401,'Sign in to continue.');
+  const signingIn=['oauth','activate','password','exchange','session'].includes(action);
+  if(action==='startBusiness'&&method==='POST'){
+   if(typeof body.name!=='string'||!body.name.trim()||body.name.length>80||!['Normal','Standard','Multi-Purpose'].includes(body.plan))fail(400,'Select a plan and enter your business name.');
+   await call('/rest/v1/rpc/start_business',{method:'POST',data:{p_name:body.name.trim(),p_plan:body.plan}});
+   return res.json({ok:true});
+  }
+  if(action==='join'&&method==='POST'){
+   await call('/rest/v1/rpc/join_team',{method:'POST',data:{p_id:body.id}});
+   return res.json({ok:true});
+  }
+  const company=signingIn?await call('/rest/v1/rpc/open_company',{method:'POST',data:{},token}):null;
+  if(company?.expired)fail(403,'Your company access period has ended. Contact your training provider to renew.');
   const [user,owner,unitRows]=await Promise.all([
    call('/auth/v1/user',{token}),
    call('/rest/v1/rpc/is_company_owner',{method:'POST',data:{},token}),
    call('/rest/v1/farm_units?select=code&order=code',{token})
   ]);
   const [profile]=await call('/rest/v1/staff?id=eq.'+encodeURIComponent(user.id)+'&select=id,display_name,role,active',{token});
+  if(signingIn&&!profile&&company?.unassigned&&user.email_confirmed_at){
+   const invitations=await call('/rest/v1/rpc/my_invitations',{method:'POST',data:{},token});
+   if(action!=='session')setCookie(token,3600);
+   return res.json({setup:true,email:user.email,invitations});
+  }
   if(!profile?.active||(!owner&&profile.role!=='unit_worker'))fail(403,'This account has no active farm assignment.');
   const units=unitRows.map(x=>x.code);
-  if(action==='exchange'||action==='session'||action==='password'){
-   if(action==='exchange'||action==='password'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
-   return res.json({id:user.id,name:profile.display_name,owner,units,aiEnabled:!!process.env.OPENAI_API_KEY});
+  if(signingIn){
+   const [brand]=await call(brandPath,{token});
+   if(action!=='session'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
+   return res.json({id:user.id,name:profile.display_name,owner,units,brand:brandSettings(brand),...company,aiEnabled:!!process.env.OPENAI_API_KEY});
   }
   if(action==='record'&&method==='POST'){
    if(body.expected_user&&body.expected_user!==user.id)fail(403,'Sign in as the worker who saved this entry.');
@@ -137,7 +189,33 @@ module.exports=async function(req,res){
    if(typeof body.note!=='string'||!body.note.trim()||body.note.length>1500)fail(400,'Enter a note of up to 1,500 characters.');
    return res.json(await intelligence.parse(body.note,units,body.date));
   }
+  if(action==='scan'&&method==='POST'){
+   if(typeof body.image!=='string'||body.image.length>650000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(body.image))fail(400,'Choose a valid receipt image.');
+   return res.json(await intelligence.scan(body.image));
+  }
+  if(action==='tasks'||action==='support'||action==='invitations'){
+   const task=action==='tasks',invite=action==='invitations';
+   if(invite&&!owner)fail(403,'Owner access required.');
+   const table=task?'daily_tasks':invite?'team_invites':'support_requests';
+   if(method==='GET')return res.json(await rows(table+'?order='+(task?'done,due_on':invite?'expires_at':'created_at.desc')+',id'));
+   if(body.id){
+    if(typeof body.id!=='string'||!/^[-a-f0-9]{36}$/i.test(body.id))fail(400,'Invalid item.');
+    const data=invite?undefined:task?{done:body.done}:{reply:body.reply};
+    const changed=await call('/rest/v1/'+table+'?id=eq.'+body.id+'&select=id',{method:invite?'DELETE':'PATCH',data,headers:{Prefer:'return=representation'}});
+    if(!changed.length)fail(403,'This item is unavailable.');
+   }else{
+    if(invite||task&&!owner)fail(403,'Owner access required.');
+    const data=task?{unit_code:body.unit_code,title:String(body.title||'').trim(),due_on:body.due_on}:{topic:String(body.topic||'').trim(),message:String(body.message||'').trim()};
+    await call('/rest/v1/'+table,{method:'POST',data});
+   }
+   return res.json({ok:true});
+  }
   if(!owner)fail(403,'Owner access required.');
+  if(action==='setPassword'&&method==='POST'){
+   if(typeof body.password!=='string'||body.password.length<10||body.password.length>256)fail(400,'Use 10 to 256 characters.');
+   await call('/auth/v1/user',{method:'PUT',data:{password:body.password}});
+   return res.json({ok:true});
+  }
   if(action==='createSection'&&method==='POST'){
    if(typeof body.name!=='string'||body.name.length>48)fail(400,'Enter a section name.');
    const code=await call('/rest/v1/rpc/create_farm_section',{method:'POST',data:{p_name:body.name}});
@@ -161,7 +239,13 @@ module.exports=async function(req,res){
    }else await call('/rest/v1/farm_notices',{method:'POST',data});
    return res.json({ok:true});
   }
-  if(action==='trainees'){
+  if(action==='trainees'||action==='inviteCompany'){
+   if(!await call('/rest/v1/rpc/is_platform_owner',{method:'POST',data:{}}))fail(403,'Platform owner only.');
+   if(action==='inviteCompany'){
+    if(method!=='POST'||!Number.isSafeInteger(body.revision)||!/^[-a-f0-9]{36}$/i.test(body.id))fail(400,'Select a company.');
+    const mode=body.manual===true?'business-link':'business-email';
+    return res.json(await call('/functions/v1/farm-worker-invite',{method:'POST',data:{mode,id:body.id,revision:body.revision}}));
+   }
    if(method==='GET')return res.json(await rows('trainee_intake?order=created_at.desc,id'));
    const email=String(body.email||'').trim().toLowerCase(),businessName=String(body.business_name||'').trim(),days=Number(body.access_days);
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!businessName||businessName.length>120||!Number.isInteger(days)||days<1||days>3650||!['Trial','Complimentary'].includes(body.access_kind))fail(400,'Enter a valid email, company and access duration.');
@@ -170,8 +254,10 @@ module.exports=async function(req,res){
     if(!/^[a-f0-9-]{36}$/i.test(body.id)||!Number.isSafeInteger(body.revision))fail(400,'Invalid trainee record.');
     const changed=await call('/rest/v1/trainee_intake?id=eq.'+body.id+'&revision=eq.'+body.revision,{method:'PATCH',data:{...data,revision:body.revision+1},headers:{Prefer:'return=representation'}});
     if(!changed.length)fail(409,'This trainee was edited elsewhere. Reopen the page before saving.');
-   }else await call('/rest/v1/trainee_intake',{method:'POST',data});
-   return res.json({ok:true});
+    return res.json(changed[0]);
+   }
+   const [saved]=await call('/rest/v1/trainee_intake',{method:'POST',data,headers:{Prefer:'return=representation'}});
+   return res.json(brandSettings(saved));
   }
   if(action==='reconciliation'){
    const month=method==='GET'?req.query.month:body.month;
@@ -197,7 +283,7 @@ module.exports=async function(req,res){
    }
    const [saved]=await call(brandPath+'&revision=eq.'+revision,{method:'PATCH',data:{name:name.trim(),images,revision:revision+1},headers:{Prefer:'return=representation'}});
    if(!saved)fail(409,'Branding was changed on another device. Reload before editing.');
-   return res.json(brandSettings(saved));
+   return res.json(saved);
   }
   if(action==='office'&&method==='GET'){res.setHeader('Content-Type','application/javascript');return res.end('('+ownerPage.toString()+')()')}
   async function rows(table){const result=[];let start=0;for(;;){const batch=await call('/rest/v1/'+table,{headers:{Range:start+'-'+(start+499)}});result.push(...batch);if(!batch.length)break;start+=batch.length;if(batch.length<500)break}return result}
@@ -244,11 +330,12 @@ module.exports=async function(req,res){
    if(!body.name?.trim()||!Array.isArray(body.units)||!body.units.length||body.units.some(u=>!units.includes(u)))fail(400,'Provide a worker name and valid units.');
    let id=body.id;
    if(!id){
-    const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const invited=secret
-     ?await call('/auth/v1/invite?redirect_to='+encodeURIComponent('https://dynamicfarmhaus.vercel.app/'),{method:'POST',token:secret,apiKey:secret,data:{email:body.email}})
-     :await call('/functions/v1/farm-worker-invite',{method:'POST',data:{email:body.email}});
-    id=invited.id;
+    const email=String(body.email||'').trim().toLowerCase();
+    await call('/rest/v1/team_invites',{method:'POST',data:{email,display_name:body.name.trim(),units:body.units}});
+    let emailed=true;
+    try{await call('/auth/v1/otp?redirect_to='+encodeURIComponent(origin),{method:'POST',token:'',data:{email,create_user:true}})}
+    catch{emailed=false}
+    return res.json({ok:true,emailed});
    }
    await call('/rest/v1/rpc/configure_worker',{method:'POST',data:{p_id:id,p_name:body.name,p_units:body.units,p_active:body.active!==false}});return res.json({ok:true});
   }
