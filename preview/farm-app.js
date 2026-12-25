@@ -1,7 +1,16 @@
 let installEvent=null;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
-document.querySelector('#installFarm').onclick=async()=>{if(installEvent){await installEvent.prompt();await installEvent.userChoice;installEvent=null}else document.querySelector('#installHelp').showModal()};
-document.querySelector('#closeInstall').onclick=()=>document.querySelector('#installHelp').close();
+const installHelp=document.querySelector('#installHelp'),nativeInstall=document.querySelector('#nativeInstall');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;nativeInstall.hidden=false});
+document.querySelector('#installFarm').onclick=()=>installHelp.showModal();
+nativeInstall.onclick=async()=>{
+ if(!installEvent)return;
+ const current=installEvent;
+ installEvent=null;
+ nativeInstall.hidden=true;
+ installHelp.close();
+ await current.prompt();
+};
+document.querySelector('#closeInstall').onclick=()=>installHelp.close();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const farmDB=new Promise((resolve,reject)=>{const r=indexedDB.open('2lf-pending-activity',1);r.onupgradeneeded=()=>r.result.createObjectStore('pending',{keyPath:'client_entry_id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 async function queueOp(mode,operation){const db=await farmDB;return new Promise((resolve,reject)=>{const tx=db.transaction('pending',mode),req=operation(tx.objectStore('pending'));tx.oncomplete=()=>resolve(req.result);tx.onabort=tx.onerror=()=>reject(tx.error)})}

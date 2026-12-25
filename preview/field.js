@@ -74,7 +74,7 @@ async function refreshNews(reset=false){
 setInterval(()=>{if(!document.hidden&&navigator.onLine)refreshNews()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNews()});
 function sectionEditor(content,go){
- content.innerHTML=`<h1>Farm sections</h1><p>Each section has daily records, stock, ledger filters and financial reports. Assign workers after creating a section.</p>
+ content.innerHTML=`<h1>Farms / Plots</h1><p>Each section has daily records, stock, ledger filters and financial reports. Assign workers after creating a section.</p>
  <form><label>New section name<input name="name" placeholder="Goat rearing" minlength="2" maxlength="48" required></label>
  <button type="submit">Create section</button></form>
  <button id="assignSection">Assign workers</button>

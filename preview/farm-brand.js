@@ -2,22 +2,18 @@ const businessUnits=['BSF','Poultry','Fishery','Piggery','Agriculture','Store'];
 let business={name:'DYN',images:{},revision:1};
 let storedBrand=business;
 const validImage=value=>typeof value==='string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value);
-function businessTitle(name){
- return name==='DYN'?'<span class="dynamic-word" aria-label="DYN"><span aria-hidden="true" style="--i:0">D</span><span aria-hidden="true" style="--i:1">Y</span><span aria-hidden="true" style="--i:2">N</span></span>':safe(name);
-}
+function businessTitle(name){return safe(name)}
 function applyBrand(settings){
  storedBrand=settings;
  const hidden=new Set(settings.hiddenSlots||[]);
  const images=Object.fromEntries(Object.entries(settings.images).filter(([slot])=>!hidden.has(slot)));
  business={...settings,images};
- document.title='DYN';
- document.querySelectorAll('[data-business]').forEach(el=>el.innerHTML=businessTitle(settings.name));
+ const title=document.querySelector('#companyTitle');
+ title.hidden=!account||business.name==='DYN';
+ title.textContent=title.hidden?'':business.name;
  const logo=document.querySelector('#businessLogo');
- const custom=validImage(business.images.logo);
- logo.hidden=false;
- logo.classList.toggle('app-symbol',!custom);
- logo.src=custom?business.images.logo:'/farm-icon-192.png';
- document.querySelector('[rel="apple-touch-icon"]').href=logo.src;
+ logo.hidden=!(account&&validImage(images.logo));logo.src=account&&validImage(images.logo)?images.logo:'/farm-icon-192.png';
+ document.title='DYN';
 }
 async function loadBrand(){
  try{applyBrand(await api('brand'))}catch{applyBrand(business)}
@@ -56,7 +52,7 @@ async function prepareImage(file,slot){
 }
 function brandingEditor(content,save){
  const draft=structuredClone(storedBrand);
- content.innerHTML='<h2>Business branding</h2><p>Your name and photos appear on the sign-in page and in the farm workspace.</p><form><label>Business name<input name="businessName" maxlength="80" required></label><div class="brand-grid"></div><button type="submit">Save branding</button> <span role="status"></span></form>';
+ content.innerHTML='<h2>Business branding</h2><p>Customise your company name, logo and unit images inside your workspace.</p><form><label>Business name<input name="businessName" maxlength="80" required></label><div class="brand-grid"></div><button type="submit">Save branding</button> <span role="status"></span></form>';
  const form=content.querySelector('form'),status=form.querySelector('[role=status]'),grid=form.querySelector('.brand-grid');
  form.elements.businessName.value=draft.name;
  let busy=0;

@@ -113,7 +113,7 @@ module.exports=async function(req,res){
   const units=unitRows.map(x=>x.code);
   if(action==='exchange'||action==='session'||action==='password'){
    if(action==='exchange'||action==='password'){if(method!=='POST')fail(405,'Use sign-in.');setCookie(token,3600)}
-   return res.json({id:user.id,name:profile.display_name,owner,units,aiEnabled:!!process.env.OPENAI_API_KEY});
+   return res.json({id:user.id,name:profile.display_name,owner,platform:owner,units,aiEnabled:!!process.env.OPENAI_API_KEY});
   }
   if(action==='record'&&method==='POST'){
    if(body.expected_user&&body.expected_user!==user.id)fail(403,'Sign in as the worker who saved this entry.');
@@ -136,6 +136,10 @@ module.exports=async function(req,res){
   if(action==='parse'&&method==='POST'){
    if(typeof body.note!=='string'||!body.note.trim()||body.note.length>1500)fail(400,'Enter a note of up to 1,500 characters.');
    return res.json(await intelligence.parse(body.note,units,body.date));
+  }
+  if(action==='scan'&&method==='POST'){
+   if(typeof body.image!=='string'||body.image.length>650000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(body.image))fail(400,'Choose a valid receipt image.');
+   return res.json(await intelligence.scan(body.image));
   }
   if(!owner)fail(403,'Owner access required.');
   if(action==='createSection'&&method==='POST'){
@@ -255,4 +259,3 @@ module.exports=async function(req,res){
   fail(404,'Unavailable.');
  }catch(e){res.status(e.status||500).json({error:e.status?e.message:'Farm service is temporarily unavailable.'})}
 };
-
